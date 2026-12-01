@@ -32,6 +32,7 @@ export default function MinijuegoScreen() {
 
   // Estado para modal de contraseña
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [showPasswordModalResolver, setShowPasswordModalResolver] = useState(false);
 
   const opciones = modo === 'numeros'
     ? Array.from({ length: numCampos }, (_, i) => (i + 1).toString())
@@ -78,11 +79,18 @@ export default function MinijuegoScreen() {
     Alert.alert('🎯 RESULTADO', `Ha salido: ${resultado}`);
   };
 
-  const handleResolverApuesta = async () => {
+  const handleResolverApuesta = () => {
     if (!apuestaId || !ganadorSeleccionado) {
       Alert.alert('⚠️ ATENCION', 'Selecciona un ganador');
       return;
     }
+
+    // La resolución mueve puntos: exige contraseña
+    setShowPasswordModalResolver(true);
+  };
+
+  const confirmarResolverApuesta = async () => {
+    if (!apuestaId || !ganadorSeleccionado) return;
 
     try {
       setProcesando(true);
@@ -346,6 +354,17 @@ export default function MinijuegoScreen() {
           handleCrearApuestaConfirmado();
         }}
         title="🔐 AUTORIZACIÓN REQUERIDA"
+      />
+
+      {/* Modal: Contraseña para resolver apuesta */}
+      <PasswordModal
+        visible={showPasswordModalResolver}
+        onCancel={() => setShowPasswordModalResolver(false)}
+        onSuccess={() => {
+          setShowPasswordModalResolver(false);
+          confirmarResolverApuesta();
+        }}
+        title="🔐 RESOLVER APUESTA"
       />
     </ScrollView>
   );

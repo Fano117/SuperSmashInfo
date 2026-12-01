@@ -101,17 +101,66 @@ export const waitForServerWake = async (
   return false;
 };
 
+// ============ AUTENTICACIÓN ============
+
+// El token se mantiene solo en memoria: si la app se reinicia, se pide la contraseña de nuevo.
+let authToken: string | null = null;
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export const setAuthToken = (token: string | null): void => {
+  authToken = token;
+};
+
+export const hasAuthToken = (): boolean => Boolean(authToken);
+
+export const clearAuthToken = (): void => {
+  authToken = null;
+};
+
+export interface LoginResponse {
+  token: string;
+  expiresAt: string;
+  expiresIn: number;
+}
+
+/**
+ * Valida la contraseña contra el backend y guarda el token de sesión.
+ * La contraseña nunca se almacena en el cliente.
+ */
+export const login = async (password: string): Promise<LoginResponse> => {
+  const data = await fetchApi<LoginResponse>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ password }),
+  });
+  authToken = data.token;
+  return data;
+};
+
 async function fetchApi<T>(endpoint: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      ...(options?.headers as Record<string, string> | undefined),
     },
-    ...options,
   });
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ message: 'Error de red' }));
-    throw new Error(error.message || 'Error en la peticion');
+    if (response.status === 401) {
+      authToken = null;
+    }
+    throw new ApiError(error.message || 'Error en la peticion', response.status);
   }
 
   return response.json();

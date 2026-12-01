@@ -7,7 +7,9 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
+import { ApiError, login } from '@/services/api';
 
 interface PasswordModalProps {
   visible: boolean;
@@ -16,9 +18,6 @@ interface PasswordModalProps {
   title?: string;
 }
 
-// Contraseña hardcodeada - NUNCA mostrar al usuario
-const SECURE_PASSWORD = 'StAnBanco2026';
-
 export default function PasswordModal({
   visible,
   onCancel,
@@ -26,18 +25,42 @@ export default function PasswordModal({
   title = '🔐 SEGURIDAD',
 }: PasswordModalProps) {
   const [password, setPassword] = useState('');
+  const [verificando, setVerificando] = useState(false);
 
-  const handleConfirm = () => {
-    if (password === SECURE_PASSWORD) {
+  const handleConfirm = async () => {
+    if (!password.trim() || verificando) return;
+
+    setVerificando(true);
+    try {
+      // La contraseña se valida en el servidor; el cliente solo guarda el token
+      await login(password);
       setPassword('');
       onSuccess();
-    } else {
-      Alert.alert('❌ ERROR', 'Contraseña incorrecta');
+    } catch (error) {
       setPassword('');
+
+      if (error instanceof ApiError && error.status === 401) {
+        Alert.alert('❌ ERROR', 'Contraseña incorrecta');
+      } else if (error instanceof ApiError && error.status === 429) {
+        Alert.alert('⏳ ESPERA', error.message);
+      } else if (error instanceof ApiError && error.status === 503) {
+        Alert.alert(
+          '⚙️ CONFIGURACIÓN',
+          'El servidor no tiene la autenticación configurada (APP_PASSWORD y AUTH_SECRET).'
+        );
+      } else {
+        Alert.alert(
+          '❌ ERROR',
+          error instanceof Error ? error.message : 'No se pudo verificar la contraseña'
+        );
+      }
+    } finally {
+      setVerificando(false);
     }
   };
 
   const handleCancel = () => {
+    if (verificando) return;
     setPassword('');
     onCancel();
   };
@@ -62,27 +85,36 @@ export default function PasswordModal({
               value={password}
               onChangeText={setPassword}
               secureTextEntry
+              editable={!verificando}
               placeholder="••••••••"
               placeholderTextColor="#666"
               autoFocus
               autoCapitalize="none"
               autoCorrect={false}
+              onSubmitEditing={handleConfirm}
+              returnKeyType="go"
             />
           </View>
 
           <View style={styles.footer}>
             <TouchableOpacity
-              style={[styles.button, styles.cancelButton]}
+              style={[styles.button, styles.cancelButton, verificando && styles.buttonDisabled]}
               onPress={handleCancel}
+              disabled={verificando}
             >
               <Text style={styles.cancelButtonText}>CANCELAR</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.button, styles.confirmButton]}
+              style={[styles.button, styles.confirmButton, verificando && styles.buttonDisabled]}
               onPress={handleConfirm}
+              disabled={verificando}
             >
-              <Text style={styles.confirmButtonText}>CONFIRMAR</Text>
+              {verificando ? (
+                <ActivityIndicator color="#000" />
+              ) : (
+                <Text style={styles.confirmButtonText}>CONFIRMAR</Text>
+              )}
             </TouchableOpacity>
           </View>
         </View>
@@ -148,6 +180,9 @@ const styles = StyleSheet.create({
     padding: 14,
     alignItems: 'center',
     borderWidth: 3,
+  },
+  buttonDisabled: {
+    opacity: 0.6,
   },
   cancelButton: {
     backgroundColor: '#16213e',
