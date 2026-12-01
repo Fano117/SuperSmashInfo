@@ -97,9 +97,10 @@ Reglas de registro:
 
 ## Seguridad
 
-- No hardcodear contraseñas/claves. La contraseña actual en `PasswordModal.tsx` es deuda técnica:
-  muévela al backend al tocar auth.
-- La API no tiene autenticación: no confíes en la validación del cliente.
+- No hardcodear contraseñas/claves. La contraseña se valida en el backend (`APP_PASSWORD`) y el
+  cliente solo conserva un token temporal en memoria (H-01 resuelto).
+- La API no tiene cuentas por jugador: no confíes en la validación del cliente. Las lecturas y las
+  mutaciones de `usuarios`, `highscores` y `dojo-rifa` aún no exigen token (B-02).
 - Valida y sanea toda entrada del servidor (tipos, rangos, `ObjectId`, enums).
 - Uploads: restringe MIME/extensión y tamaño (≤ 5 MB); nombres generados.
 - CORS: no lo dejes abierto en producción (allowlist).

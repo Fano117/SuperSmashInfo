@@ -4,8 +4,9 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 **pruebas manuales pendientes**.
 
 **Última actualización:** 2026-12-01
-**Commit de referencia:** `80e2fce`
+**Commit de referencia:** rama `main` (ver `git log`)
 **Entorno de verificación:** Windows, Node.js + npm, Expo SDK 54, sin emulador ni dispositivo.
+**Total:** 52 pruebas manuales (PR-01…PR-52) + 7 verificaciones automáticas (A-01…A-07).
 
 ---
 
@@ -28,6 +29,8 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | A-03 | Bundling real de Expo/Metro | `cd mobile && npx expo export --platform web` | ✅ 1108 módulos, 15 rutas exportadas |
 | A-04 | Sintaxis del backend | `node --check` sobre `backend/src/**/*.js` | ✅ sin errores |
 | A-05 | Contrato de API documentado | Revisión manual de `docs/05-API.md` vs `routes/*` | ✅ coherente |
+| A-06 | **Autenticación (unit/integración)** | Express + `fetch` sobre `/auth/login` y ruta protegida de prueba | ✅ 401/200/429 correctos, token manipulado rechazado |
+| A-07 | **Backend en vivo** | `npm start` + `GET /health` + login real + mutaciones sin token | ✅ Mongo conectado; login 200; `/banco/pago`, `/conteo-semanal/batch` y `/apuestas` → 401 |
 
 > **Limitación:** no hay tests unitarios ni de integración en el repo (backlog B-21/B-22).
 > Las verificaciones anteriores cubren compilación y tipos, **no comportamiento en ejecución**.
@@ -38,7 +41,19 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 
 > Para ejecutarlas necesitas: backend corriendo (`cd backend && npm run dev`) con MongoDB
 > accesible, y la app en un dispositivo/emulador (`cd mobile && npm start`).
+> Además, `backend/.env` debe definir `APP_PASSWORD` y `AUTH_SECRET` (ver `backend/.env.example`).
 > Marca cada casilla al validarla.
+
+### 2.0 Autenticación (prioridad alta)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-47 | **Login correcto en la app** | Guardar conteo → escribir la contraseña correcta | El modal cierra, se guarda el conteo y no reaparece el error | ⬜ |
+| PR-48 | **Contraseña incorrecta** | Escribir una contraseña errónea | Alerta "Contraseña incorrecta" y no se envía nada | ⬜ |
+| PR-49 | **Sesión en memoria** | Autenticarse → cerrar y reabrir la app → intentar guardar | Vuelve a pedir la contraseña (el token no se persiste) | ⬜ |
+| PR-50 | **Límite de intentos** | Fallar 5 veces seguidas | El siguiente intento avisa de espera (HTTP 429) | ⬜ |
+| PR-51 | **Servidor sin configurar** | Arrancar el backend sin `APP_PASSWORD`/`AUTH_SECRET` | El modal avisa de configuración y la API responde 503 | ⬜ |
+| PR-52 | **Resolver apuesta pide contraseña** | Elegir ganador y confirmar | Se abre el modal de autorización antes de mover puntos | ⬜ |
 
 ### 2.1 Conteo semanal (prioridad alta)
 
@@ -97,9 +112,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | PR-26 | **Ganador no participante** | Forzar ganador fuera de la lista | Error 400 y apuesta sigue `pendiente` | ⬜ |
 | PR-27 | **Cancelar** | Cancelar una apuesta pendiente | Estado `cancelada`; una resuelta no se puede cancelar | ⬜ |
 
-### 2.7 Usuarios y perfil (prioridad media)
-
-| ID | Prueba | Pasos | Resultado esperado | Estado |
+### 2.7 Usuarios y perfil (prioridad media)| ID | Prueba | Pasos | Resultado esperado | Estado |
 |----|--------|-------|--------------------|--------|
 | PR-28 | **Crear jugador** | Nombre nuevo → crear | Aparece en Conteo y en Tabla | ⬜ |
 | PR-29 | **Nombre duplicado** | Crear con nombre existente | Error 400 con mensaje | ⬜ |
@@ -150,8 +163,8 @@ en [`docs/02-REQUISITOS.md`](./docs/02-REQUISITOS.md).
 
 | ID | Tema | Prioridad |
 |----|------|-----------|
-| B-01 | Mover la autenticación al backend (la contraseña `StAnBanco2026` está en el bundle) | 🔴 P0 |
-| B-02 | Autorización/roles en operaciones sensibles | 🔴 P0 |
+| B-01 | ~~Mover la autenticación al backend~~ ✅ **Hecho 2026-12-01** | 🔴 P0 |
+| B-02 | Autorización/roles en operaciones sensibles (usuarios, rifas, highscores siguen abiertos) | 🔴 P0 |
 | B-03 | Corregir el filtro de "últimas dos semanas" (H-04) | 🔴 P0 |
 | B-04 | Validar saldo en apuestas (H-07) | 🔴 P0 |
 | B-05 | Cascada/soft-delete al eliminar usuario (H-15) | 🔴 P0 |

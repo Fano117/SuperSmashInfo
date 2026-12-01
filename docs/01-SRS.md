@@ -32,10 +32,10 @@ El sistema gestiona:
 - Rifa del Dojo (asignación aleatoria de "cosas" a jugadores).
 
 ### 1.3 Fuera de alcance (no implementado)
-- Registro/autenticación de usuarios con sesión real (solo hay una contraseña local hardcodeada).
+- Cuentas de usuario con login individual, roles y permisos por jugador (existe una **contraseña
+  compartida validada en el servidor** para operaciones sensibles; no hay identidad de usuario).
 - Multi-tenant (múltiples grupos/ligas).
 - Notificaciones push, chat, perfiles públicos, recuperación de contraseña.
-- Roles/permisos en servidor.
 - Sincronización offline real (solo se cachea el conteo en curso en `AsyncStorage`).
 
 ### 1.4 Definiciones y acrónimos
@@ -100,8 +100,10 @@ Arquitectura **cliente–servidor** en dos capas:
 | **Sistema (API)** | Backend. | Valida, persiste, calcula saldos y devuelve JSON. |
 | **Sistema (cliente)** | App. | Calcula `total`, semana, cachea y valida reglas antes de llamar a la API. |
 
-> **Observación:** no existen cuentas ni roles en el servidor. La "autorización" es **solo en el
-> cliente** mediante una contraseña embebida en el bundle (ver RNF-02 y hallazgo de seguridad H-01).
+> **Observación:** no existen cuentas ni roles por jugador. La autorización de operaciones sensibles
+> es una **contraseña compartida validada en el servidor** (`APP_PASSWORD`) que emite un token firmado
+> de 12 h (`POST /api/auth/login`). Las lecturas y algunas mutaciones (usuarios, rifas, highscores)
+> siguen sin autenticación (ver `04`, H-01/H-02 y B-02).
 
 ### 2.4 Entorno operativo
 - **Backend:** Node.js ≥ 18, Express 4, Mongoose 8, MongoDB. Desplegado típicamente en Render
@@ -185,8 +187,9 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   el `RegistroSemanal` y los totales del `Usuario`.
 
 - **RF-CON-04 — Autorización para guardar.**
-  Antes de guardar, exige contraseña (modal).
-  _Aceptación:_ sin contraseña correcta no se envía la petición.
+  Antes de guardar, exige contraseña (modal) que se **valida en el servidor**; el backend devuelve un
+  token de sesión que autoriza la petición.
+  _Aceptación:_ sin contraseña correcta no se obtiene token y la petición responde `401`.
 
 - **RF-CON-05 — Regla "un dojo por semana".**
   Impide registrar `dojos > 0` para un jugador si ya tiene dojos esa misma semana.
@@ -253,7 +256,8 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   Lista `nombre` y `deuda` de cada jugador. _Aceptación:_ `GET /api/banco/usuarios`.
 
 - **RF-BAN-07 — Autorización de operaciones monetarias.**
-  Pagos y gastos exigen contraseña. _Aceptación:_ sin contraseña no se ejecuta.
+  Pagos y gastos exigen contraseña validada por el servidor; el backend rechaza la petición sin token.
+  _Aceptación:_ sin contraseña válida la API responde `401` y no hay cambios.
 
 ### 3.5 Apuestas (RF-APU)
 
@@ -275,8 +279,9 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   La ruleta opera en dos modos: `numeros` (2–10 campos) o `integrantes` (nombres de jugadores); el
   resultado se muestra al usuario. _Aceptación:_ girar produce un resultado aleatorio.
 
-- **RF-APU-06 — Autorización para crear apuesta.**
-  _Aceptación:_ exige contraseña antes de crear.
+- **RF-APU-06 — Autorización para crear y resolver apuestas.**
+  Crear y resolver una apuesta exige contraseña validada por el servidor.
+  _Aceptación:_ sin token válido, `POST /api/apuestas` y `POST /api/apuestas/:id/resolver` responden `401`.
 
 ### 3.6 Minijuegos y highscores (RF-HSC)
 
@@ -349,6 +354,25 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   dados de Apuestas → Snake; long-press 2 s en huevos del Banco → Flappy; secuencia alternada en
   trofeos de Tabla → Pacman.
 
+### 3.9 Autenticación de operaciones sensibles (RF-AUT)
+
+- **RF-AUT-01 — Iniciar sesión con contraseña.**
+  El sistema valida la contraseña compartida contra el servidor y devuelve un token firmado.
+  _Aceptación:_ `POST /api/auth/login` responde `200 { token, expiresAt }` con la contraseña correcta
+  y `401` con la incorrecta. La contraseña no existe en el código del cliente.
+
+- **RF-AUT-02 — Token temporal.**
+  El token caduca a las 12 horas y el cliente lo mantiene solo en memoria.
+  _Aceptación:_ tras reiniciar la app se vuelve a pedir la contraseña; un token caducado produce `401`.
+
+- **RF-AUT-03 — Protección de mutaciones sensibles.**
+  Conteo semanal, banco y apuestas exigen `Authorization: Bearer <token>`.
+  _Aceptación:_ sin token válido responden `401` y no modifican datos.
+
+- **RF-AUT-04 — Límite de intentos.**
+  El servidor limita a 5 fallos por IP cada 15 minutos.
+  _Aceptación:_ el intento 6 responde `429` con el tiempo restante.
+
 ---
 
 ## 4. Requisitos no funcionales (RNF)
@@ -356,7 +380,7 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 | ID | Categoría | Requisito |
 |----|-----------|-----------|
 | **RNF-01** | Rendimiento | La carga inicial debe completarse en < 2 s con el servidor despierto; la app debe tolerar cold-start del hosting con reintentos (hasta ~36 s). |
-| **RNF-02** | Seguridad | Las operaciones sensibles (guardar conteo, pagos, gastos, apuestas) deben requerir contraseña. *(Implementación actual: contraseña hardcodeada en el cliente — ver H-01.)* |
+| **RNF-02** | Seguridad | Las operaciones sensibles (guardar conteo, pagos, gastos, apuestas) deben requerir contraseña validada en el servidor y token firmado. *(Implementado 2026-12-01: `APP_PASSWORD` + `AUTH_SECRET` → `POST /api/auth/login`.)* |
 | **RNF-03** | Seguridad | Las imágenes aceptadas deben limitarse a tipos y tamaño (≤ 5 MB) en servidor. |
 | **RNF-04** | Integridad | Los saldos del banco y las deudas no deben quedar en estados inválidos; la deuda no puede ser negativa tras un abono. |
 | **RNF-05** | Trazabilidad | Toda edición de un registro semanal debe quedar auditada con valores previos y nuevos. |

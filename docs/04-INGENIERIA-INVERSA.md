@@ -240,8 +240,8 @@ Otros estados viven por pantalla (p. ej. `puntosUsuarios`, `historialSemanas`, `
 
 | ID | Hallazgo | Evidencia | Severidad |
 |----|----------|-----------|-----------|
-| **H-01** | Contraseña de autorización **hardcodeada** en el cliente. | `mobile/components/PasswordModal.tsx`: `const SECURE_PASSWORD = 'StAnBanco2026'`. | 🔴 Alta |
-| **H-02** | API **sin autenticación**: cualquiera con la URL puede mutar datos. | Todas las rutas aceptan peticiones sin token. | 🔴 Alta |
+| **H-01** | ~~Contraseña de autorización **hardcodeada** en el cliente.~~ | **Resuelto 2026-12-01**: la contraseña vive en `APP_PASSWORD` (servidor) y el cliente obtiene un token firmado vía `POST /api/auth/login` (ver `06-CAMBIOS.md`). | 🟢 Cerrado |
+| **H-02** | API **sin autenticación**: cualquiera con la URL puede mutar datos. | **Parcialmente resuelto**: las mutaciones sensibles (conteo, banco, apuestas) exigen token. Siguen abiertas las mutaciones de `usuarios`, `highscores` y `dojo-rifa` (ver B-02). | 🟠 Media |
 | **H-03** | **CORS abierto** a cualquier origen. | `app.use(cors())` en `index.js`. | 🟠 Media |
 | **H-03b** | `PASSWORD_SECRET` documentada en `.env.example` pero no usada. | `mobile/.env.example`. | 🟡 Baja |
 

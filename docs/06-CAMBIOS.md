@@ -7,6 +7,58 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-01 — B-01: autenticación movida al backend (H-01 resuelto)
+
+**Tipo:** seguridad
+**Motivo:** la contraseña `StAnBanco2026` estaba **hardcodeada** en el bundle de la app
+(`mobile/components/PasswordModal.tsx`), por lo que cualquiera podía extraerla. La validación ocurría
+solo en el cliente y la API aceptaba cualquier mutación sin credenciales.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `backend/src/services/authService.js` | **Nuevo.** Valida `APP_PASSWORD` con `timingSafeEqual` y emite/verifica tokens HMAC-SHA256 (`AUTH_SECRET`, 12 h). |
+| `backend/src/middleware/requireAuth.js` | **Nuevo.** Exige `Authorization: Bearer <token>`; `401` si falta/es inválido, `503` si no está configurado. |
+| `backend/src/routes/auth.js` | **Nuevo.** `POST /api/auth/login` con límite de 5 intentos / 15 min por IP (`429`). |
+| `backend/src/routes/index.js` | Monta `/api/auth`. |
+| `backend/src/routes/conteoSemanal.js` | `requireAuth` en `POST /`, `POST /batch`, `PUT /:id`. |
+| `backend/src/routes/banco.js` | `requireAuth` en `POST /pago` y `POST /gasto`. |
+| `backend/src/routes/apuestas.js` | `requireAuth` en `POST /` y `POST /:id/resolver`. |
+| `backend/.env.example` | **Nuevo.** Documenta `APP_PASSWORD` y `AUTH_SECRET`. |
+| `mobile/services/api.ts` | Token en memoria, `login()`, cabecera `Authorization` automática en `fetchApi` y `ApiError` con `status`. |
+| `mobile/components/PasswordModal.tsx` | Eliminada `SECURE_PASSWORD`; ahora valida contra la API, muestra spinner y mensajes por código (401/429/503). |
+| `mobile/app/(tabs)/minijuego.tsx` | Resolver una apuesta exige contraseña (antes movía puntos sin autorización). |
+| `mobile/.env.example` | Eliminada `PASSWORD_SECRET` (nunca se usó). |
+
+### Comportamiento
+
+- La contraseña **ya no existe en el código del cliente**.
+- El token se guarda **solo en memoria**: al reiniciar la app se pide de nuevo.
+- Protegidas: conteo (crear/lote/editar), banco (pago/gasto), apuestas (crear/resolver).
+- **Siguen abiertas** (pendiente B-02): mutaciones de `usuarios`, `highscores` y `dojo-rifa`.
+
+### Verificación realizada
+
+```text
+node --check backend/src/**/*.js                      → OK
+node <script de integración auth>                      → 401 incorrecta / 200 correcta /
+                                                         401 sin token / 401 token manipulado /
+                                                         429 tras 5 fallos
+npm start + GET /health                                → 200 OK (MongoDB Atlas conectado)
+POST /api/auth/login (real)                            → 200 + token
+POST /api/banco/pago, /api/conteo-semanal/batch, /api/apuestas sin token → 401
+npx tsc --noEmit                                       → 0 errores
+npm run lint                                           → 0 errores, 0 warnings
+npx expo export --platform web                         → bundle correcto
+```
+
+**Configuración aplicada:** se añadieron `APP_PASSWORD` y `AUTH_SECRET` al `backend/.env` local
+(archivo ignorado por git). Se recomienda **rotar la contraseña** porque la anterior estuvo expuesta
+en el repositorio.
+
+---
+
 ## 2026-12-01 — Verificación ampliada y checklist de pruebas
 
 **Tipo:** verificación / QA

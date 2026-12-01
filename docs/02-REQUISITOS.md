@@ -23,7 +23,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RF-CON-01 | Capturar puntos por jugador | Alta | ✅ |
 | RF-CON-02 | Semana automática | Alta | ✅ |
 | RF-CON-03 | Guardar conteo por lote | Alta | ✅ |
-| RF-CON-04 | Autorización al guardar | Alta | ⚠️ solo cliente |
+| RF-CON-04 | Autorización al guardar | Alta | ✅ (validada en servidor) |
 | RF-CON-05 | Un dojo por semana | Alta | ⚠️ depende de H-04 |
 | RF-CON-06 | Historial 2 semanas | Media | ⚠️ defectuoso (H-04) |
 | RF-CON-07 | Historial completo | Media | ✅ |
@@ -39,13 +39,13 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RF-BAN-04 | Registrar gasto | Alta | ✅ |
 | RF-BAN-05 | Historial de transacciones | Media | ✅ |
 | RF-BAN-06 | Deudas por jugador | Media | ✅ |
-| RF-BAN-07 | Autorización monetaria | Alta | ⚠️ solo cliente |
+| RF-BAN-07 | Autorización monetaria | Alta | ✅ (validada en servidor) |
 | RF-APU-01 | Crear apuesta | Media | ✅ |
 | RF-APU-02 | Resolver apuesta | Media | ✅ (sin validar saldo) |
 | RF-APU-03 | Cancelar apuesta | Baja | ✅ |
 | RF-APU-04 | Historial de apuestas | Baja | ✅ |
 | RF-APU-05 | Ruleta de selección | Media | ✅ |
-| RF-APU-06 | Autorización de apuesta | Media | ⚠️ solo cliente |
+| RF-APU-06 | Autorización de apuesta | Media | ✅ (validada en servidor) |
 | RF-HSC-01 | Jugar minijuegos | Baja | ✅ |
 | RF-HSC-02 | Highscore global | Baja | ✅ |
 | RF-HSC-03 | Guardar highscore | Baja | ✅ (selector de jugador en Arcade) |
@@ -70,7 +70,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | ID | Categoría | Enunciado | Verificación |
 |----|-----------|-----------|--------------|
 | RNF-01 | Rendimiento | Carga < 2 s con servidor despierto. | Prueba manual / Lighthouse web. |
-| RNF-02 | Seguridad | Operaciones sensibles requieren auth. | **No cumple del todo** (H-01). |
+| RNF-02 | Seguridad | Operaciones sensibles requieren auth. | **Cumple** (2026-12-01): contraseña en servidor + token firmado (H-01 resuelto). |
 | RNF-03 | Seguridad | Upload limitado a imágenes ≤ 5 MB. | `multer` fileFilter/limits. |
 | RNF-04 | Integridad | Deuda nunca negativa tras abono. | Cláusula `$set:0` en pago. |
 | RNF-05 | Trazabilidad | Editar registro deja auditoría. | `historialModificaciones`. |
@@ -125,7 +125,7 @@ Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
 
 | ID | Tarea | Criterio de aceptación | Archivos |
 |----|-------|------------------------|----------|
-| B-01 | **Mover autenticación al backend.** La contraseña `StAnBanco2026` está hardcodeada en el bundle. Implementar login/PIN validado en servidor (JWT o token) y proteger rutas mutables. | Sin token válido, `POST/PUT/DELETE` responden 401. La contraseña no aparece en el código cliente. | `mobile/components/PasswordModal.tsx`, `mobile/services/api.ts`, `backend/src/**` |
+| B-01 | ~~**Mover autenticación al backend.**~~ **Hecho (2026-12-01):** `POST /api/auth/login` valida `APP_PASSWORD`, emite token HMAC firmado (12 h) y las mutaciones sensibles exigen `Authorization: Bearer`. La contraseña ya no está en el bundle. | Sin token válido, `POST/PUT` sensibles responden 401. La contraseña no aparece en el código cliente. | `backend/src/routes/auth.js`, `backend/src/middleware/requireAuth.js`, `mobile/components/PasswordModal.tsx`, `mobile/services/api.ts` |
 | B-02 | **Validar propiedad/roles** en operaciones sensibles (pagos, gastos, edición histórica, apuestas). | Solo usuarios autorizados pueden ejecutar. | Nuevo middleware `auth`. |
 | B-03 | **Corregir filtro de semanas (H-04).** Añadir `fechaInicio` (Date) a `RegistroSemanal` o comparar por string correctamente. | `GET /conteo-semanal/ultimas-dos-semanas` devuelve registros reales de las últimas 2 semanas. | `backend/src/models/RegistroSemanal.js`, `conteoSemanal.js`, `tablaGlobal.js` |
 | B-04 | **Validar saldo en apuestas.** No permitir que un perdedor quede negativo (o definir política). | Resolver con saldo insuficiente → 400 o recorte controlado. | `backend/src/routes/apuestas.js` |

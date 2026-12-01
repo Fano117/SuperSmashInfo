@@ -5,12 +5,56 @@
 **Producción observada:** `https://supersmashinfo.onrender.com/api`
 **Formato:** JSON (`application/json`), salvo subida de fotos (`multipart/form-data`) y exportación Excel.
 
-> No existe autenticación a nivel de API. Todas las rutas son públicas (ver `04`, H-02).
+> No existe autenticación de usuarios finales: **no hay cuentas ni sesiones de jugador**. Lo que sí
+> existe es una **autorización por contraseña compartida** para las operaciones sensibles, validada
+> **en el servidor** (ver `04`, H-01 resuelto). Las rutas de lectura siguen siendo públicas.
 > Errores típicos devuelven `{ "message": "..." }` o `{ "error": "..." }` según el router.
 
 ---
 
-## 0. Health check
+## 0. Autenticación — `/api/auth`
+
+Operaciones que **requieren** `Authorization: Bearer <token>`:
+
+| Método | Ruta |
+|---|---|
+| `POST` | `/api/conteo-semanal` |
+| `POST` | `/api/conteo-semanal/batch` |
+| `PUT` | `/api/conteo-semanal/:id` |
+| `POST` | `/api/banco/pago` |
+| `POST` | `/api/banco/gasto` |
+| `POST` | `/api/apuestas` |
+| `POST` | `/api/apuestas/:id/resolver` |
+
+El token se obtiene con `POST /api/auth/login` y caduca a las **12 horas**. El cliente lo guarda solo
+en memoria: al reiniciar la app se vuelve a pedir la contraseña.
+
+### `POST /api/auth/login`
+**Body**
+```json
+{ "password": "********" }
+```
+**200**
+```json
+{ "token": "eyJleHAiOjE3...", "expiresAt": "2026-12-02T12:00:00.000Z", "expiresIn": 43200000 }
+```
+**401** → `{ "message": "Contraseña incorrecta" }` (fallo contabilizado).
+**429** → `{ "message": "Demasiados intentos. Intenta de nuevo en 15 min." }` (máx. 5 fallos / 15 min por IP).
+**503** → `{ "message": "Autenticación no configurada en el servidor. Define APP_PASSWORD y AUTH_SECRET." }`
+
+### Respuestas de las rutas protegidas
+
+| Código | Cuándo |
+|---|---|
+| `401` | Falta el token, es inválido, está manipulado o caducó. |
+| `503` | El servidor no tiene `APP_PASSWORD` / `AUTH_SECRET` configurados. |
+
+> **Configuración:** `APP_PASSWORD` (contraseña compartida) y `AUTH_SECRET` (secreto de firma) en el
+> `.env` del backend. Ver `backend/.env.example`.
+
+---
+
+## 0.1 Health check
 
 ### `GET /health`
 **Respuesta 200**
@@ -320,8 +364,11 @@ Guarda una rifa terminada.
 | `200` | GET/PUT/DELETE exitoso. |
 | `201` | Creación exitosa (usuarios, registros, transacciones, apuestas, rifas, highscores). |
 | `400` | Validación/negocio (nombre duplicado, saldo insuficiente, juego inválido, etc.). |
+| `401` | Operación sensible sin token válido (`/auth/login` con contraseña incorrecta). |
 | `404` | Recurso no encontrado. |
+| `429` | Demasiados intentos de inicio de sesión (5 fallos / 15 min). |
 | `500` | Error interno (fallo de DB, etc.). |
+| `503` | Autenticación no configurada en el servidor. |
 
 ---
 
