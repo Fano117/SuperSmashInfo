@@ -1,0 +1,464 @@
+# 01 — Especificación de Requisitos de Software (SRS)
+
+**Proyecto:** SuperSmashInfo — Gestión de puntos "Dojo Smash"
+**Versión documentada:** `1.0.0` (rama `main`)
+**Fecha:** 2026-12-01
+**Método:** Ingeniería inversa sobre el código fuente
+**Estándar de referencia:** IEEE 830 / ISO/IEC/IEEE 29148 (adaptado)
+
+---
+
+## 1. Introducción
+
+### 1.1 Propósito
+Este documento especifica el comportamiento **real** del sistema SuperSmashInfo: qué hace, para
+quién, bajo qué reglas y con qué restricciones. Sirve como línea base para mantenimiento,
+corrección de defectos y nuevas funcionalidades.
+
+### 1.2 Alcance
+SuperSmashInfo es un sistema **de un solo grupo** ("Dojo Smash") compuesto por:
+
+1. **Backend REST** (`backend/`) — API Express que persiste en MongoDB y sirve como fuente de verdad.
+2. **App móvil** (`mobile/`) — cliente Expo/React Native que consume la API.
+
+El sistema gestiona:
+
+- Usuarios/jugadores con puntaje por categorías.
+- Registro de conteo **semanal** de puntos.
+- Tabla global de clasificación y exportación a Excel.
+- Banco de ahorro común, deudas individuales, pagos y gastos.
+- Apuestas entre jugadores sobre categorías de puntos (con resolución automática de saldos).
+- Minijuegos arcade (Snake, Flappy Yoshi, Tetris, Pacman) con highscores.
+- Rifa del Dojo (asignación aleatoria de "cosas" a jugadores).
+
+### 1.3 Fuera de alcance (no implementado)
+- Registro/autenticación de usuarios con sesión real (solo hay una contraseña local hardcodeada).
+- Multi-tenant (múltiples grupos/ligas).
+- Notificaciones push, chat, perfiles públicos, recuperación de contraseña.
+- Roles/permisos en servidor.
+- Sincronización offline real (solo se cachea el conteo en curso en `AsyncStorage`).
+
+### 1.4 Definiciones y acrónimos
+
+| Término | Significado |
+|---|---|
+| **Dojo** | Unidad de puntaje positiva principal. |
+| **Pendejo / Mimido / Castitonto** | Unidades de puntaje que **restan** al total. |
+| **Chescos** | Unidad de puntaje **neutral** (no afecta el total; es una cuenta aparte). |
+| **Total** | `dojos − pendejos − mimidos − castitontos` (virtual, no persistido). |
+| **Semana** | Identificador `AAAA-Snn` (ej. `2025-S49`), calculado en el cliente. |
+| **Banco** | Fondo común de dinero del grupo (documento único). |
+| **Deuda** | Monto que un jugador debe al banco. |
+| **Rifa** | Sorteo de "cosas" (tareas/premios) asignadas a jugadores. |
+| **Highscore** | Mejor puntaje de un usuario en un minijuego. |
+
+### 1.5 Referencias
+- `README.md` raíz y `backend/README.md`.
+- Código fuente: `backend/src/**`, `mobile/app/**`, `mobile/services/api.ts`, `mobile/types/index.ts`.
+
+---
+
+## 2. Descripción general del sistema
+
+### 2.1 Perspectiva del producto
+Arquitectura **cliente–servidor** en dos capas:
+
+```
+┌──────────────────────────────┐        HTTPS/JSON        ┌──────────────────────────────┐
+│  App móvil (Expo / RN / TS)  │  ───────────────────▶    │  API REST (Express / Node)   │
+│  - Tabs: Inicio, Conteo,     │   fetch() + FormData     │  - /api/usuarios             │
+│    Apuestas, Dojo, Banco     │  ◀───────────────────    │  - /api/conteo-semanal       │
+│  - Context API (AppContext)  │                          │  - /api/banco                │
+│  - AsyncStorage (cache)      │                          │  - /api/apuestas             │
+└──────────────────────────────┘                          │  - /api/tabla-global         │
+                                                          │  - /api/highscores           │
+                                                          │  - /api/dojo-rifa            │
+                                                          └──────────────┬───────────────┘
+                                                                         │ Mongoose
+                                                                         ▼
+                                                          ┌──────────────────────────────┐
+                                                          │  MongoDB (base única)        │
+                                                          └──────────────────────────────┘
+```
+
+### 2.2 Funciones principales (resumen)
+1. CRUD de jugadores, avatares 8-bit y foto de perfil.
+2. Captura y guardado por lote del conteo semanal.
+3. Edición de registros históricos con auditoría (historial de modificaciones).
+4. Ranking global y exportación `.xlsx`.
+5. Gestión de banco: pagos (ahorro / abono a deuda) y gastos (que generan deuda).
+6. Apuestas con transferencia de puntos al ganador.
+7. Minijuegos con highscores persistidos en servidor.
+8. Rifa del Dojo persistida en servidor + historial local.
+
+### 2.3 Clases de usuarios / actores
+
+| Actor | Descripción | Cómo interactúa |
+|---|---|---|
+| **Organizador / Jugador** | Persona del grupo que usa la app (dispositivo compartido). | Toda la UI. Puede crear/editar/eliminar jugadores, registrar puntos, pagos, rifas. |
+| **Administrador implícito** | Quien conoce la contraseña local. | Autoriza operaciones sensibles mediante el modal de contraseña. |
+| **Sistema (API)** | Backend. | Valida, persiste, calcula saldos y devuelve JSON. |
+| **Sistema (cliente)** | App. | Calcula `total`, semana, cachea y valida reglas antes de llamar a la API. |
+
+> **Observación:** no existen cuentas ni roles en el servidor. La "autorización" es **solo en el
+> cliente** mediante una contraseña embebida en el bundle (ver RNF-02 y hallazgo de seguridad H-01).
+
+### 2.4 Entorno operativo
+- **Backend:** Node.js ≥ 18, Express 4, Mongoose 8, MongoDB. Desplegado típicamente en Render
+  (`https://supersmashinfo.onrender.com/api`). Puerto configurable (`PORT`, por defecto 3000).
+- **Frontend:** Expo SDK 54, React Native 0.81, React 19, TypeScript. Android (package
+  `com.fano117.supersmashinfo`), iOS y Web (`react-native-web`).
+- **Almacenamiento local del cliente:** `AsyncStorage` (conteo en curso, lista/resultados de rifa).
+- **Archivos subidos:** disco local del servidor en `backend/uploads/avatars`.
+
+### 2.5 Restricciones de diseño
+- Base de datos **MongoDB** (documental). No hay migraciones formales; el esquema lo define Mongoose.
+- El **banco es un documento singleton** (`findOne`), no una colección de cuentas.
+- Los puntos admiten **decimales** (incrementos de 0.5) y pueden quedar negativos vía apuestas.
+- La **semana** es un `String` (`AAAA-Snn`), no una fecha real (implicación en §2.7 y hallazgo H-04).
+- La subida de fotos usa almacenamiento **efímero** de disco (se pierde al redesplegar en Render).
+
+### 2.6 Suposiciones y dependencias
+- El grupo es pequeño (semilla: 4 jugadores; UI soporta N).
+- Un único banco global y un único grupo.
+- El cliente calcula el número de semana ISO de forma aproximada (`(díaDelAño+1)/7`), no ISO-8601 estricta.
+- El endpoint de "últimas dos semanas" depende de la `semana` guardada (ver hallazgo H-04).
+
+### 2.7 Problemas conocidos a considerar al cambiar el sistema
+| ID | Problema | Impacto |
+|----|----------|---------|
+| H-04 | `GET /conteo-semanal/ultimas-dos-semanas` compara `semana` (String) con una `Date`. | El filtro suele devolver vacío → historial "reciente" y validación de dojos pueden fallar. |
+| H-05 | Autoguardado de highscores: `jugadorActivo` nunca se asigna en `minijuego.tsx`. | Los highscores no se guardan desde la pantalla de minijuego. |
+| H-06 | Actualizaciones de puntos no atómicas (read-modify-save). | Condiciones de carrera con usos concurrentes. |
+
+_(Lista completa en `04 — Ingeniería Inversa`, §6.)_
+
+---
+
+## 3. Requisitos funcionales
+
+> Convención: **RF-XXX-nn** = Requisito Funcional. Cada uno incluye entradas, comportamiento y
+> criterio de aceptación resumido. La trazabilidad al código está en `02 — Requisitos`.
+
+### 3.1 Gestión de usuarios (RF-USU)
+
+- **RF-USU-01 — Listar jugadores.**
+  El sistema muestra todos los jugadores ordenados alfabéticamente.
+  _Aceptación:_ `GET /api/usuarios` devuelve el arreglo ordenado por `nombre`.
+
+- **RF-USU-02 — Crear jugador.**
+  Permite crear un jugador con nombre (obligatorio, único), avatar 8-bit y contadores en 0.
+  El nombre se normaliza a mayúsculas en el cliente.
+  _Aceptación:_ `POST /api/usuarios` responde `201`; nombre duplicado → `400`.
+
+- **RF-USU-03 — Editar perfil (avatar y foto).**
+  Permite elegir un avatar 8-bit (18 opciones) o subir una foto (jpeg/jpg/png/gif/webp, ≤ 5 MB).
+  _Aceptación:_ `POST /api/usuarios/:id/foto` guarda el archivo y actualiza `fotoUrl`; se elimina la foto anterior.
+
+- **RF-USU-04 — Eliminar jugador.**
+  Elimina al jugador. _Aceptación:_ `DELETE /api/usuarios/:id` → `200` o `404`.
+
+- **RF-USU-05 — Ajustar puntos (delta).**
+  Suma deltas a las categorías de un jugador. _Aceptación:_ `PUT /api/usuarios/:id/puntos` aplica `+=` a cada campo enviado.
+
+- **RF-USU-06 — Historial de un jugador.**
+  Devuelve los últimos 10 registros semanales del jugador.
+  _Aceptación:_ `GET /api/usuarios/:id/historial` ordenado por `semana` desc.
+
+- **RF-USU-07 — Eliminar foto de perfil.**
+  _Aceptación:_ `DELETE /api/usuarios/:id/foto` borra archivo y pone `fotoUrl = null`.
+
+### 3.2 Conteo semanal (RF-CON)
+
+- **RF-CON-01 — Capturar puntos por jugador.**
+  La pantalla de conteo muestra un formulario por jugador con `−1 / −.5 / valor / +.5 / +1`
+  por categoría y edición manual del valor.
+  _Aceptación:_ los cambios se reflejan en el estado local y se cachean en `AsyncStorage`.
+
+- **RF-CON-02 — Semana automática.**
+  La semana se calcula al abrir la pantalla como `AAAA-Snn`.
+  _Aceptación:_ el encabezado muestra la semana actual.
+
+- **RF-CON-03 — Guardar conteo por lote.**
+  Envía únicamente jugadores con algún valor distinto de 0.
+  _Aceptación:_ `POST /api/conteo-semanal/batch` con `{ semana, registros[] }`; cada registro actualiza
+  el `RegistroSemanal` y los totales del `Usuario`.
+
+- **RF-CON-04 — Autorización para guardar.**
+  Antes de guardar, exige contraseña (modal).
+  _Aceptación:_ sin contraseña correcta no se envía la petición.
+
+- **RF-CON-05 — Regla "un dojo por semana".**
+  Impide registrar `dojos > 0` para un jugador si ya tiene dojos esa misma semana.
+  _Aceptación:_ si existe un registro de la semana con `dojos > 0`, se bloquea con alerta.
+
+- **RF-CON-06 — Historial reciente (2 semanas).**
+  Muestra los registros de las últimas dos semanas agrupados por semana.
+  _Aceptación:_ `GET /api/conteo-semanal/ultimas-dos-semanas`.
+
+- **RF-CON-07 — Historial completo.**
+  Muestra el historial completo agrupado por semana, expandible.
+  _Aceptación:_ `GET /api/conteo-semanal/historial` → `[{ semana, registros[] }]`.
+
+- **RF-CON-08 — Editar registro semanal con auditoría.**
+  Permite editar valores de un registro histórico y guarda un historial de cambios
+  (`historialModificaciones` con valores anteriores/nuevos y fecha). Ajusta los totales del usuario
+  por la diferencia.
+  _Aceptación:_ `PUT /api/conteo-semanal/:id`; el usuario refleja `Δ` exacto; el registro guarda una entrada de historial.
+
+- **RF-CON-09 — Registro individual.**
+  Permite registrar un solo conteo. _Aceptación:_ `POST /api/conteo-semanal`.
+
+- **RF-CON-10 — Ganadores anuales (informativo).**
+  Muestra un modal con ganadores por año y categoría (datos estáticos en el cliente para 2024 y 2025).
+
+### 3.3 Tabla global y exportación (RF-TAB)
+
+- **RF-TAB-01 — Ranking global.**
+  Muestra a todos los jugadores ordenados por `total` descendente con medallas 🥇🥈🥉.
+  _Aceptación:_ `GET /api/tabla-global` + orden por `total` en cliente.
+
+- **RF-TAB-02 — Resumen por usuario.**
+  Devuelve totales históricos y la suma de las últimas dos semanas por usuario.
+  _Aceptación:_ `GET /api/tabla-global/resumen`.
+
+- **RF-TAB-03 — Exportar a Excel.**
+  Genera un libro `.xlsx` (`SMASH_2025.xlsx`) con columnas por categoría y totales.
+  _Aceptación:_ `GET /api/tabla-global/exportar` responde el binario con cabeceras de descarga.
+
+### 3.4 Banco y deudas (RF-BAN)
+
+- **RF-BAN-01 — Consultar banco.**
+  Muestra el total acumulado; si no existe, lo crea en 0.
+  _Aceptación:_ `GET /api/banco`.
+
+- **RF-BAN-02 — Registrar pago de ahorro.**
+  Suma un monto al banco y crea una transacción tipo `pago`.
+  _Aceptación:_ `POST /api/banco/pago` con `pagoDeuda=false`; `banco.total += monto`.
+
+- **RF-BAN-03 — Registrar pago de deuda.**
+  Suma al banco y **reduce** la deuda del jugador (nunca por debajo de 0).
+  _Aceptación:_ `pagoDeuda=true`; `usuario.deuda = max(0, deuda − monto)`.
+
+- **RF-BAN-04 — Registrar gasto (retiro).**
+  Requiere usuario, monto > 0 y descripción. Descuenta del banco (si hay saldo) y **suma la deuda**
+  del jugador. Si varios jugadores, el monto se divide entre ellos en el cliente.
+  _Aceptación:_ `POST /api/banco/gasto`; saldo insuficiente → `400`.
+
+- **RF-BAN-05 — Historial de transacciones.**
+  Muestra las últimas 50 transacciones con datos del usuario.
+  _Aceptación:_ `GET /api/banco/historial`.
+
+- **RF-BAN-06 — Deudas por jugador.**
+  Lista `nombre` y `deuda` de cada jugador. _Aceptación:_ `GET /api/banco/usuarios`.
+
+- **RF-BAN-07 — Autorización de operaciones monetarias.**
+  Pagos y gastos exigen contraseña. _Aceptación:_ sin contraseña no se ejecuta.
+
+### 3.5 Apuestas (RF-APU)
+
+- **RF-APU-01 — Crear apuesta.**
+  Requiere ≥ 2 participantes, un `tipoPunto` y una `cantidad` > 0. Se crea en estado `pendiente`.
+  _Aceptación:_ `POST /api/apuestas` → `201`.
+
+- **RF-APU-02 — Resolver apuesta.**
+  El ganador debe ser participante. Cada perdedor pierde `cantidad` del tipo apostado; el ganador
+  gana `cantidad × nºPerdedores`. _Aceptación:_ `POST /api/apuestas/:id/resolver`; estado pasa a `resuelta`.
+
+- **RF-APU-03 — Cancelar apuesta.**
+  No se puede cancelar una resuelta. _Aceptación:_ `DELETE /api/apuestas/:id`; estado `cancelada`.
+
+- **RF-APU-04 — Historial de apuestas.**
+  Lista apuestas resueltas (últimas 20). _Aceptación:_ `GET /api/apuestas/historial`.
+
+- **RF-APU-05 — Ruleta de selección.**
+  La ruleta opera en dos modos: `numeros` (2–10 campos) o `integrantes` (nombres de jugadores); el
+  resultado se muestra al usuario. _Aceptación:_ girar produce un resultado aleatorio.
+
+- **RF-APU-06 — Autorización para crear apuesta.**
+  _Aceptación:_ exige contraseña antes de crear.
+
+### 3.6 Minijuegos y highscores (RF-HSC)
+
+- **RF-HSC-01 — Jugar minijuegos.**
+  Disponibles: `flappy-yoshi`, `snake`, `tetris`, `pacman` (modales arcade).
+  _Aceptación:_ cada juego abre y es jugable.
+
+- **RF-HSC-02 — Consultar highscore global.**
+  Al abrir un juego se muestra el récord global. _Aceptación:_ `GET /api/highscores/:juego/global`.
+
+- **RF-HSC-03 — Guardar/actualizar highscore.**
+  Solo se actualiza si la nueva puntuación es mayor; hay un registro por usuario y juego.
+  _Aceptación:_ `POST /api/highscores`; `(juego, usuario)` es único.
+
+- **RF-HSC-04 — Top 10 por juego.**
+  _Aceptación:_ `GET /api/highscores/:juego` → hasta 10, descendente.
+
+- **RF-HSC-05 — Highscore por usuario.**
+  _Aceptación:_ `GET /api/highscores/:juego/usuario/:usuarioId`.
+
+- **RF-HSC-06 — Resumen de récords.**
+  Top global de cada juego. _Aceptación:_ `GET /api/highscores`.
+
+> **Nota:** el juego recibe `usuarioId` desde `minijuego.tsx`, pero `jugadorActivo` nunca se setea,
+> por lo que RF-HSC-03 no se dispara desde esa pantalla (ver H-05).
+
+### 3.7 Rifa del Dojo (RF-RIF)
+
+- **RF-RIF-01 — Gestionar lista de cosas.**
+  Agregar (máx. 30), editar y eliminar "cosas". Persistido localmente en `AsyncStorage`.
+  _Aceptación:_ la lista sobrevive al reiniciar la app.
+
+- **RF-RIF-02 — Girar ruleta y asignar.**
+  Al girar, se elige una cosa disponible; se pregunta a qué jugador asignarla; la cosa queda no
+  disponible y se añade a resultados.
+  _Aceptación:_ resultados y disponibilidad se actualizan y persisten localmente.
+
+- **RF-RIF-03 — Guardar rifa terminada.**
+  Envía los resultados al servidor. _Aceptación:_ `POST /api/dojo-rifa` con `{ nombre, resultados[] }`.
+
+- **RF-RIF-04 — Ver última rifa guardada.**
+  _Aceptación:_ `GET /api/dojo-rifa/ultima`.
+
+- **RF-RIF-05 — Historial de rifas.**
+  _Aceptación:_ `GET /api/dojo-rifa` → últimas 10.
+
+- **RF-RIF-06 — Eliminar rifa.**
+  _Aceptación:_ `DELETE /api/dojo-rifa/:id`.
+
+- **RF-RIF-07 — Reiniciar / limpiar.**
+  Reiniciar pone todas las cosas disponibles; limpiar borra resultados (local).
+
+### 3.8 Sistema y conectividad (RF-SIS)
+
+- **RF-SIS-01 — Health check.**
+  `GET /health` responde `{ status: 'OK', timestamp }`.
+
+- **RF-SIS-02 — Despertar servidor.**
+  Al iniciar, la app verifica el backend con reintentos (~12 × 3 s) y muestra una pantalla de
+  "despertando" mientras tanto (útil con hosts gratuitos).
+
+- **RF-SIS-03 — Servir avatares.**
+  El backend sirve archivos estáticos en `/uploads` (fotos de perfil).
+
+- **RF-SIS-04 — Tema 8-bit.**
+  La interfaz usa paleta retro, fuentes `Press Start 2P` y `VT323`, y componentes tipo arcade.
+
+- **RF-SIS-05 — Easter eggs.**
+  Gestos ocultos abren minijuegos: long-press 5 s en tubería de Conteo → Tetris; long-press 3 s en
+  dados de Apuestas → Snake; long-press 2 s en huevos del Banco → Flappy; secuencia alternada en
+  trofeos de Tabla → Pacman.
+
+---
+
+## 4. Requisitos no funcionales (RNF)
+
+| ID | Categoría | Requisito |
+|----|-----------|-----------|
+| **RNF-01** | Rendimiento | La carga inicial debe completarse en < 2 s con el servidor despierto; la app debe tolerar cold-start del hosting con reintentos (hasta ~36 s). |
+| **RNF-02** | Seguridad | Las operaciones sensibles (guardar conteo, pagos, gastos, apuestas) deben requerir contraseña. *(Implementación actual: contraseña hardcodeada en el cliente — ver H-01.)* |
+| **RNF-03** | Seguridad | Las imágenes aceptadas deben limitarse a tipos y tamaño (≤ 5 MB) en servidor. |
+| **RNF-04** | Integridad | Los saldos del banco y las deudas no deben quedar en estados inválidos; la deuda no puede ser negativa tras un abono. |
+| **RNF-05** | Trazabilidad | Toda edición de un registro semanal debe quedar auditada con valores previos y nuevos. |
+| **RNF-06** | Usabilidad | Interfaz táctil, tema retro coherente, textos en español, feedback mediante `Alert`. |
+| **RNF-07** | Compatibilidad | Debe ejecutarse en Android, iOS y Web (Expo managed). |
+| **RNF-08** | Mantenibilidad | El frontend es TypeScript; el backend es JavaScript CommonJS. |
+| **RNF-09** | Disponibilidad | Tolerar el arranque en frío de hosts gratuitos (Render) con pantalla de espera. |
+| **RNF-10** | Portabilidad | Backend configurable por variables de entorno (`PORT`, `MONGODB_URI`, `NODE_ENV`). |
+| **RNF-11** | Escalabilidad | (Limitada) Un único banco y grupo; sin paginación en varios endpoints. |
+| **RNF-12** | Localización | Formatos de fecha `es-MX`; nombres a mayúsculas. |
+
+---
+
+## 5. Reglas de negocio (RN)
+
+- **RN-01 — Cálculo del total:** `total = dojos − pendejos − mimidos − castitontos`. `chescos` **no**
+  afecta el total. (Fuente de verdad: virtual de `Usuario` y recálculo en `tabla.tsx`.)
+- **RN-02 — Un dojo por semana:** un jugador no puede registrar `dojos > 0` dos veces en la misma semana.
+- **RN-03 — Semana:** identificador `AAAA-Snn` calculado en cliente.
+- **RN-04 — Apuestas:** el ganador recibe `cantidad × nºPerdedores`; cada perdedor pierde `cantidad`.
+  No se valida saldo suficiente (puede quedar negativo).
+- **RN-05 — Pago de deuda:** reduce la deuda del jugador y aumenta el banco.
+- **RN-06 — Gasto:** reduce el banco (si hay saldo) y aumenta la deuda del jugador; con varios
+  jugadores el monto se divide a partes iguales.
+- **RN-07 — Highscore:** solo se actualiza si la nueva puntuación es estrictamente mayor.
+- **RN-08 — Rifa:** una cosa asignada deja de estar disponible hasta reiniciar la rifa.
+- **RN-09 — Conteo por lote:** solo se envían jugadores con algún valor ≠ 0.
+- **RN-10 — Edición histórica:** al editar un registro se ajusta el total del usuario por la diferencia.
+
+---
+
+## 6. Casos de uso principales
+
+`Actor (Sistema)` — notación resumida.
+
+### CU-01 — Registrar conteo semanal
+1. El organizador abre **Conteo**.
+2. Ajusta puntos por jugador y categoría.
+3. Pulsa **Guardar** → se solicita contraseña.
+4. El sistema valida el "dojo por semana".
+5. El sistema envía el lote y actualiza totales; limpia el cache local.
+6. Se muestran los registros guardados.
+
+**Alternos:** contraseña incorrecta (no envía); dojo duplicado (alerta y aborta); sin puntos (alerta).
+
+### CU-02 — Editar un registro histórico
+1. Abre historial completo, expande una semana y elige un registro.
+2. Modifica valores y confirma con contraseña.
+3. El sistema guarda auditoría, ajusta totales y refresca el historial.
+
+### CU-03 — Registrar pago / gasto
+1. En **Banco**, selecciona jugador(es), monto y nota; opcional "pago de deuda".
+2. Confirma con contraseña.
+3. Para gasto: se valida saldo, se divide si hay varios jugadores, se descuenta y se suma deuda.
+4. Se refresca banco, jugadores e historial.
+
+### CU-04 — Resolver apuesta
+1. En **Apuestas**, elige ≥ 2 participantes, tipo de punto y cantidad; confirma con contraseña.
+2. Selecciona al ganador y confirma.
+3. El sistema transfiere puntos y marca la apuesta como resuelta.
+
+### CU-05 — Guardar una rifa
+1. En **Dojo**, agrega cosas y gira la ruleta; asigna cada resultado a un jugador.
+2. Pulsa **Dojo terminado** → confirmación.
+3. El sistema envía la rifa al servidor y permite verla después.
+
+### CU-06 — Ver ranking y exportar
+1. Accede a **Tabla global**.
+2. El sistema ordena por total y muestra medallas.
+3. Opcional: exportar Excel (vía backend).
+
+---
+
+## 7. Criterios de aceptación globales (MVP actual)
+
+| # | Criterio | Estado |
+|---|----------|--------|
+| 1 | CRUD de jugadores operativo | ✅ |
+| 2 | Conteo semanal por lote con autorización | ✅ (contraseña en cliente) |
+| 3 | Edición histórica con auditoría y ajuste de totales | ✅ |
+| 4 | Ranking global + exportación XLSX | ✅ |
+| 5 | Banco: pagos, abonos y gastos con deuda | ✅ |
+| 6 | Apuestas con transferencia de puntos | ✅ (sin validar saldo) |
+| 7 | Minijuegos + highscores | ⚠️ UI sí; guardado desde minijuego no se dispara (H-05) |
+| 8 | Rifa del dojo persistida | ✅ |
+| 9 | Filtro "últimas dos semanas" | ⚠️ defectuoso (H-04) |
+| 10 | Despertar servidor con reintentos | ✅ |
+
+---
+
+## 8. Matriz de riesgos de alto nivel
+
+| Riesgo | Probabilidad | Impacto | Mitigación sugerida |
+|--------|-------------|---------|---------------------|
+| Contraseña embebida accesible (H-01) | Alta | Alta | Mover auth al backend (token/JWT o PIN validado en servidor). |
+| Filtro de semanas roto (H-04) | Alta | Media | Guardar `semana` como fecha o normalizar comparación. |
+| Saldos negativos por apuestas | Media | Media | Validar saldo antes de resolver. |
+| Pérdida de fotos en redespliegue | Alta | Media | Usar almacenamiento externo (S3/Cloudinary). |
+| Condiciones de carrera en puntos | Media | Media | Usar operadores atómicos `$inc`. |
+
+*(Detalle completo en `04 — Ingeniería Inversa`.)*
+
+---
+
+_Fin del documento 01._

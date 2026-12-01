@@ -1,0 +1,415 @@
+# 03 — Base de Datos: Diagrama y Diccionario
+
+**Motor:** MongoDB (documental)
+**ODM:** Mongoose 8
+**Base:** `supersmashinfo` (por defecto en `MONGODB_URI`)
+**Fecha:** 2026-12-01
+
+> El sistema **no** usa migraciones ni `enum` a nivel de base de datos más allá de lo que define
+> Mongoose. Los "esquemas" son la fuente de verdad. Este documento reconstruye las colecciones,
+> relaciones, índices y validaciones reales.
+
+---
+
+## 1. Diagrama entidad-relación (ERD)
+
+> Vista lógica. En MongoDB las relaciones son **referencias por `ObjectId`** (`ref`) o documentos
+> **embebidos** (rutas que no crean colección propia: `historialModificaciones`, `resultados`).
+
+```mermaid
+erDiagram
+    USUARIO {
+        ObjectId _id PK
+        string nombre UK "único, trim"
+        number dojos "default 0 (suma)"
+        number pendejos "default 0 (resta)"
+        number mimidos "default 0 (resta)"
+        number castitontos "default 0 (resta)"
+        number chescos "default 0 (neutral)"
+        number deuda "default 0"
+        string avatar "default 'mario'"
+        string fotoUrl "default null"
+        date createdAt
+        date updatedAt
+    }
+
+    REGISTRO_SEMANAL {
+        ObjectId _id PK
+        ObjectId usuario FK "ref Usuario (required)"
+        string semana "AAAA-Snn (required)"
+        number dojos
+        number pendejos
+        number mimidos
+        number castitontos
+        number chescos
+        date createdAt
+        date updatedAt
+    }
+
+    MODIFICACION {
+        date fecha "default now"
+        object valoresAnteriores "dojos,pendejos,mimidos,castitontos,chescos"
+        object valoresNuevos "dojos,pendejos,mimidos,castitontos,chescos"
+    }
+
+    BANCO {
+        ObjectId _id PK
+        number total "default 0 (singleton)"
+        date createdAt
+        date updatedAt
+    }
+
+    TRANSACCION {
+        ObjectId _id PK
+        ObjectId usuario FK "ref Usuario (opcional)"
+        number monto
+        string tipo "'pago' | 'pago_deuda' | 'retiro'"
+        string descripcion "default ''"
+        date createdAt
+        date updatedAt
+    }
+
+    APUESTA {
+        ObjectId _id PK
+        array participantes FK "ref[] Usuario (>= 2)"
+        string tipoPunto "'dojos'|'pendejos'|'chescos'|'mimidos'|'castitontos'"
+        number cantidad
+        ObjectId ganador FK "ref Usuario (nullable)"
+        string estado "'pendiente'|'resuelta'|'cancelada'"
+        date createdAt
+        date updatedAt
+    }
+
+    HIGHSCORE {
+        ObjectId _id PK
+        string juego "'flappy-yoshi'|'snake'|'tetris'|'pacman'"
+        ObjectId usuario FK "ref Usuario (required)"
+        number puntuacion "min 0"
+        date createdAt
+        date updatedAt
+    }
+
+    DOJO_RIFA {
+        ObjectId _id PK
+        string nombre "default 'Rifa del Dojo'"
+        number totalCosas "default 0"
+        date fechaCreacion "default now"
+        date createdAt
+        date updatedAt
+    }
+
+    RESULTADO_RIFA {
+        ObjectId _id PK
+        string cosa "required"
+        string jugador "required"
+    }
+
+    USUARIO ||--o{ REGISTRO_SEMANAL : "tiene registros"
+    USUARIO ||--o{ TRANSACCION : "realiza"
+    USUARIO ||--o{ HIGHSCORE : "posee récords"
+    USUARIO }o--o{ APUESTA : "participa"
+    USUARIO ||--o| APUESTA : "gana"
+    REGISTRO_SEMANAL ||--o{ MODIFICACION : "contiene (embebido)"
+    DOJO_RIFA ||--o{ RESULTADO_RIFA : "contiene (embebido)"
+```
+
+### Leyenda de relaciones
+
+| Relación | Cardinalidad | Implementación | Borrado |
+|---|---|---|---|
+| Usuario → RegistroSemanal | 1 : N | `RegistroSemanal.usuario: ObjectId ref` | Sin cascada (quedan huérfanos) |
+| Usuario → Transaccion | 1 : N | `Transaccion.usuario: ObjectId ref` (opcional) | Sin cascada |
+| Usuario → Highscore | 1 : N (pero único por juego) | `Highscore.usuario: ObjectId ref` + índice único compuesto | Sin cascada |
+| Usuario ↔ Apuesta | N : M | `Apuesta.participantes: [ObjectId ref]` | Sin cascada |
+| Usuario → Apuesta (ganador) | 1 : 0..1 | `Apuesta.ganador: ObjectId ref` | — |
+| RegistroSemanal → Modificacion | 1 : N | **Embebido** (`historialModificaciones[]`) | Se borra con el documento |
+| DojoRifa → ResultadoRifa | 1 : N | **Embebido** (`resultados[]`) | Se borra con el documento |
+| Banco → Transaccion | 1 : N (conceptual) | No hay FK; el banco es un acumulador | — |
+
+> ⚠️ No hay `onDelete`/cascada. Al eliminar un usuario, sus registros, transacciones, highscores y
+> participaciones en apuestas **quedan apuntando a un `_id` inexistente**.
+
+---
+
+## 2. Diccionario de datos por colección
+
+### 2.1 `usuarios`
+
+| Campo | Tipo Mongoose | Requerido | Default | Reglas / Notas |
+|---|---|---|---|---|
+| `_id` | ObjectId | auto | — | PK |
+| `nombre` | String | ✅ | — | `unique`, `trim`. Mensaje: "El nombre es requerido". |
+| `dojos` | Number | — | `0` | Suma al total. |
+| `pendejos` | Number | — | `0` | Resta al total. |
+| `mimidos` | Number | — | `0` | Resta al total. |
+| `castitontos` | Number | — | `0` | Resta al total. |
+| `chescos` | Number | — | `0` | **Neutral** (no afecta total). |
+| `deuda` | Number | — | `0` | Puede crecer con gastos; se reduce con abonos. |
+| `avatar` | String | — | `'mario'` | Sin `enum` en backend; el frontend restringe a 18 avatares. |
+| `fotoUrl` | String | — | `null` | Ruta relativa `/uploads/avatars/...`. |
+| `createdAt` | Date | auto | — | `timestamps: true` |
+| `updatedAt` | Date | auto | — | `timestamps: true` |
+| `total` | **Virtual** | — | — | `dojos − pendejos − mimidos − castitontos`. Se incluye en JSON/toObject. |
+
+**Índices:** `nombre` (único).
+
+### 2.2 `registrosemanals` (colección de `RegistroSemanal`)
+
+| Campo | Tipo | Requerido | Default | Notas |
+|---|---|---|---|---|
+| `_id` | ObjectId | auto | — | PK |
+| `usuario` | ObjectId → `Usuario` | ✅ | — | FK |
+| `semana` | String | ✅ | — | Formato `AAAA-Snn`. |
+| `dojos` | Number | — | `0` | |
+| `pendejos` | Number | — | `0` | |
+| `mimidos` | Number | — | `0` | |
+| `castitontos` | Number | — | `0` | |
+| `chescos` | Number | — | `0` | |
+| `historialModificaciones` | `[Modificacion]` | — | `[]` | Auditoría embebida. |
+| `createdAt` / `updatedAt` | Date | auto | — | |
+
+**Subdocumento `Modificacion`** (`_id: false`):
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `fecha` | Date | default `Date.now` |
+| `valoresAnteriores` | `{dojos,pendejos,mimidos,castitontos,chescos}` (Number) | snapshot previo |
+| `valoresNuevos` | `{dojos,pendejos,mimidos,castitontos,chescos}` (Number) | snapshot nuevo |
+
+**Índices:** no declarados explícitamente (solo `_id`).
+
+### 2.3 `bancos` (documento singleton)
+
+| Campo | Tipo | Requerido | Default |
+|---|---|---|---|
+| `_id` | ObjectId | auto | — |
+| `total` | Number | — | `0` |
+| `createdAt` / `updatedAt` | Date | auto | — |
+
+> Se obtiene con `Banco.findOne()`; se crea con `total: 0` si no existe. **Debe existir un único
+> documento.** Las actualizaciones usan `$inc`.
+
+### 2.4 `transaccions`
+
+| Campo | Tipo | Requerido | Default | Notas |
+|---|---|---|---|---|
+| `_id` | ObjectId | auto | — | |
+| `usuario` | ObjectId → `Usuario` | ❌ (opcional) | — | Puede ser `null`. |
+| `monto` | Number | ✅ | — | Positivo; el signo lo da el `tipo`. |
+| `tipo` | String | ✅ | — | `enum: ['pago','pago_deuda','retiro']` |
+| `descripcion` | String | — | `''` | |
+| `createdAt` / `updatedAt` | Date | auto | — | |
+
+**Índices:** no declarados (solo `_id`). El historial ordena por `createdAt` desc y limita a 50.
+
+### 2.5 `apuestas`
+
+| Campo | Tipo | Requerido | Default | Notas |
+|---|---|---|---|---|
+| `_id` | ObjectId | auto | — | |
+| `participantes` | `[ObjectId → Usuario]` | ✅ (cada uno) | — | La regla "≥ 2" se valida en el cliente. |
+| `tipoPunto` | String | ✅ | — | `enum: ['dojos','pendejos','chescos','mimidos','castitontos']` |
+| `cantidad` | Number | ✅ | — | Sin mínimo en esquema. |
+| `ganador` | ObjectId → `Usuario` | ❌ | — | Se asigna al resolver. |
+| `estado` | String | — | `'pendiente'` | `enum: ['pendiente','resuelta','cancelada']` |
+| `createdAt` / `updatedAt` | Date | auto | — | |
+
+**Índices:** no declarados.
+
+### 2.6 `highscores`
+
+| Campo | Tipo | Requerido | Default | Notas |
+|---|---|---|---|---|
+| `_id` | ObjectId | auto | — | |
+| `juego` | String | ✅ | — | `enum: ['flappy-yoshi','snake','tetris','pacman']` |
+| `usuario` | ObjectId → `Usuario` | ✅ | — | FK |
+| `puntuacion` | Number | ✅ | — | `min: 0` |
+| `createdAt` / `updatedAt` | Date | auto | — | |
+
+**Índices declarados:**
+```js
+highscoreSchema.index({ juego: 1, puntuacion: -1 });            // ranking por juego
+highscoreSchema.index({ juego: 1, usuario: 1 }, { unique: true }); // 1 récord por usuario/juego
+```
+
+### 2.7 `dojorifas`
+
+| Campo | Tipo | Requerido | Default | Notas |
+|---|---|---|---|---|
+| `_id` | ObjectId | auto | — | |
+| `nombre` | String | — | `'Rifa del Dojo'` | Se envía como `Rifa del Dojo - <fecha>`. |
+| `resultados` | `[ResultadoRifa]` | — | `[]` | Embebido. |
+| `totalCosas` | Number | — | `0` | = `resultados.length` al guardar. |
+| `fechaCreacion` | Date | — | `Date.now` | |
+| `createdAt` / `updatedAt` | Date | auto | — | |
+
+**Subdocumento `ResultadoRifa`:**
+
+| Campo | Tipo | Requerido |
+|---|---|---|
+| `_id` | ObjectId | auto |
+| `cosa` | String | ✅ |
+| `jugador` | String | ✅ (nombre, **no** FK) |
+
+**Índices:** no declarados. Se ordena por `createdAt` desc.
+
+---
+
+## 3. DDL — MongoDB (`mongosh`)
+
+> Script de creación explícita. Mongoose crea colecciones automáticamente, pero esto documenta
+> índices y validadores equivalentes.
+
+```javascript
+use("supersmashinfo");
+
+// ---------- USUARIOS ----------
+db.createCollection("usuarios", {
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["nombre"],
+      properties: {
+        nombre:       { bsonType: "string", description: "Nombre único del jugador" },
+        dojos:        { bsonType: "number", minimum: 0 },
+        pendejos:     { bsonType: "number", minimum: 0 },
+        mimidos:      { bsonType: "number", minimum: 0 },
+        castitontos:  { bsonType: "number", minimum: 0 },
+        chescos:      { bsonType: "number", minimum: 0 },
+        deuda:        { bsonType: "number" },
+        avatar:       { bsonType: "string" },
+        fotoUrl:      { bsonType: ["string", "null"] },
+        createdAt:    { bsonType: "date" },
+        updatedAt:    { bsonType: "date" }
+      }
+    }
+  }
+});
+db.usuarios.createIndex({ nombre: 1 }, { unique: true });
+
+// ---------- REGISTROS SEMANALES ----------
+db.createCollection("registrosemanals", {
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["usuario", "semana"],
+      properties: {
+        usuario:      { bsonType: "objectId" },
+        semana:       { bsonType: "string", pattern: "^[0-9]{4}-S[0-9]{1,2}$" },
+        dojos:        { bsonType: "number" },
+        pendejos:     { bsonType: "number" },
+        mimidos:      { bsonType: "number" },
+        castitontos:  { bsonType: "number" },
+        chescos:      { bsonType: "number" },
+        historialModificaciones: { bsonType: "array" }
+      }
+    }
+  }
+});
+db.registrosemanals.createIndex({ usuario: 1, semana: 1 });
+db.registrosemanals.createIndex({ semana: -1 });
+
+// ---------- BANCO (singleton) ----------
+db.createCollection("bancos");
+db.bancos.createIndex({ _id: 1 }); // único documento
+
+// ---------- TRANSACCIONES ----------
+db.createCollection("transaccions", {
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["monto", "tipo"],
+      properties: {
+        usuario:     { bsonType: ["objectId", "null"] },
+        monto:       { bsonType: "number" },
+        tipo:        { enum: ["pago", "pago_deuda", "retiro"] },
+        descripcion: { bsonType: "string" }
+      }
+    }
+  }
+});
+db.transaccions.createIndex({ createdAt: -1 });
+
+// ---------- APUESTAS ----------
+db.createCollection("apuestas", {
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["participantes", "tipoPunto", "cantidad"],
+      properties: {
+        participantes: { bsonType: "array", minItems: 2, items: { bsonType: "objectId" } },
+        tipoPunto:     { enum: ["dojos","pendejos","chescos","mimidos","castitontos"] },
+        cantidad:      { bsonType: "number", minimum: 0 },
+        ganador:       { bsonType: ["objectId", "null"] },
+        estado:        { enum: ["pendiente","resuelta","cancelada"] }
+      }
+    }
+  }
+});
+
+// ---------- HIGHSCORES ----------
+db.createCollection("highscores", {
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      required: ["juego", "usuario", "puntuacion"],
+      properties: {
+        juego:      { enum: ["flappy-yoshi","snake","tetris","pacman"] },
+        usuario:    { bsonType: "objectId" },
+        puntuacion: { bsonType: "number", minimum: 0 }
+      }
+    }
+  }
+});
+db.highscores.createIndex({ juego: 1, puntuacion: -1 });
+db.highscores.createIndex({ juego: 1, usuario: 1 }, { unique: true });
+
+// ---------- DOJO RIFA ----------
+db.createCollection("dojorifas");
+db.dojorifas.createIndex({ createdAt: -1 });
+```
+
+### Script de seed
+
+`backend/src/seed.js` (ejecutado con `npm run seed`):
+
+1. **Limpia** `usuarios` y `bancos`.
+2. Inserta 4 usuarios: `CHINO`, `M.N`, `M.B`, `FANO` (todos en 0).
+3. Crea un `Banco` con `total: 0`.
+
+> ⚠️ El seed **solo** limpia usuarios y banco; deja intactos registros, transacciones, apuestas,
+> highscores y rifas (que quedarán huérfanos de los usuarios borrados).
+
+---
+
+## 4. Consultas clave (lógica de negocio en base de datos)
+
+| Operación | Endpoint | Operación Mongo |
+|---|---|---|
+| Ranking global | `GET /tabla-global` | `usuarios.find().sort({nombre:1})` + orden por virtual `total` en cliente |
+| Seguir suma de banco | `POST /banco/pago` | `bancos.findOneAndUpdate({}, {$inc:{total:monto}}, {upsert:true})` |
+| Ajustar deuda | pago/gasto | `usuarios.findByIdAndUpdate(id, {$inc:{deuda:±monto}})` |
+| Evitar deuda negativa | `POST /banco/pago` | `updateOne({_id, deuda:{$lt:0}}, {$set:{deuda:0}})` |
+| Buscar récord | `GET /highscores/:juego` | `find({juego}).sort({puntuacion:-1}).limit(10)` |
+| Última rifa | `GET /dojo-rifa/ultima` | `findOne().sort({createdAt:-1}).limit(1)` |
+
+> No se usan transacciones de MongoDB (`session`), por lo que las operaciones multi-documento no son
+> atómicas.
+
+---
+
+## 5. Incongruencias y recomendaciones de esquema
+
+| ID | Hallazgo | Recomendación |
+|----|----------|---------------|
+| DB-01 | `semana` es `String`, pero `ultimas-dos-semanas` filtra con `Date` (`$gte`). | Guardar `semana` como `Date` o añadir `fechaInicio: Date` y filtrar por ella. |
+| DB-02 | `Highscore.juego` `enum` y `tipoPunto` bien definidos; `Usuario.avatar` sin `enum`. | Validar avatar contra lista o mover a catálogo. |
+| DB-03 | Sin índices en `registrosemanals(usuario,semana)` ni en `apuestas`. | Añadir índices (incluidos en DDL §3). |
+| DB-04 | Sin cascada al borrar usuario. | Soft-delete (`activo:false`) o borrado en cascada controlado. |
+| DB-05 | `Banco` singleton sin garantía de unicidad. | Documento con `_id` fijo (ej. `"global"`) o colección `cuentas`. |
+| DB-06 | `DojoRifa.resultados.jugador` es texto libre (no referencia). | Guardar `usuarioId` además del nombre. |
+| DB-07 | Operaciones multi-documento no atómicas. | Usar `session.startTransaction()` en pagos/apuestas. |
+
+---
+
+_Fin del documento 03._

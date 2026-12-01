@@ -1,0 +1,185 @@
+# 02 — Catálogo de Requisitos, Trazabilidad y Backlog
+
+Este documento complementa el SRS (`01-SRS.md`) con:
+1. Catálogo consolidado de **requisitos funcionales / no funcionales / reglas de negocio**.
+2. **Matriz de trazabilidad** requisito ↔ código ↔ endpoint.
+3. **Backlog priorizado** de cambios recomendados para evolucionar la aplicación.
+
+---
+
+## 1. Catálogo consolidado de requisitos
+
+### 1.1 Requisitos funcionales (RF)
+
+| ID | Nombre | Prioridad | Estado actual |
+|----|--------|-----------|----------------|
+| RF-USU-01 | Listar jugadores | Alta | ✅ |
+| RF-USU-02 | Crear jugador | Alta | ✅ |
+| RF-USU-03 | Editar perfil (avatar/foto) | Media | ✅ |
+| RF-USU-04 | Eliminar jugador | Media | ✅ |
+| RF-USU-05 | Ajustar puntos (delta) | Media | ✅ |
+| RF-USU-06 | Historial de jugador (10) | Media | ✅ |
+| RF-USU-07 | Eliminar foto | Baja | ✅ |
+| RF-CON-01 | Capturar puntos por jugador | Alta | ✅ |
+| RF-CON-02 | Semana automática | Alta | ✅ |
+| RF-CON-03 | Guardar conteo por lote | Alta | ✅ |
+| RF-CON-04 | Autorización al guardar | Alta | ⚠️ solo cliente |
+| RF-CON-05 | Un dojo por semana | Alta | ⚠️ depende de H-04 |
+| RF-CON-06 | Historial 2 semanas | Media | ⚠️ defectuoso (H-04) |
+| RF-CON-07 | Historial completo | Media | ✅ |
+| RF-CON-08 | Editar registro con auditoría | Alta | ✅ |
+| RF-CON-09 | Registro individual | Baja | ✅ |
+| RF-CON-10 | Ganadores anuales (estático) | Baja | ✅ (hardcoded) |
+| RF-TAB-01 | Ranking global | Alta | ✅ |
+| RF-TAB-02 | Resumen por usuario | Media | ✅ |
+| RF-TAB-03 | Exportar Excel | Media | ✅ |
+| RF-BAN-01 | Consultar banco | Alta | ✅ |
+| RF-BAN-02 | Pago de ahorro | Alta | ✅ |
+| RF-BAN-03 | Pago de deuda | Alta | ✅ |
+| RF-BAN-04 | Registrar gasto | Alta | ✅ |
+| RF-BAN-05 | Historial de transacciones | Media | ✅ |
+| RF-BAN-06 | Deudas por jugador | Media | ✅ |
+| RF-BAN-07 | Autorización monetaria | Alta | ⚠️ solo cliente |
+| RF-APU-01 | Crear apuesta | Media | ✅ |
+| RF-APU-02 | Resolver apuesta | Media | ✅ (sin validar saldo) |
+| RF-APU-03 | Cancelar apuesta | Baja | ✅ |
+| RF-APU-04 | Historial de apuestas | Baja | ✅ |
+| RF-APU-05 | Ruleta de selección | Media | ✅ |
+| RF-APU-06 | Autorización de apuesta | Media | ⚠️ solo cliente |
+| RF-HSC-01 | Jugar minijuegos | Baja | ✅ |
+| RF-HSC-02 | Highscore global | Baja | ✅ |
+| RF-HSC-03 | Guardar highscore | Baja | ⚠️ no se dispara (H-05) |
+| RF-HSC-04 | Top 10 | Baja | ✅ |
+| RF-HSC-05 | Highscore por usuario | Baja | ✅ |
+| RF-HSC-06 | Resumen de récords | Baja | ✅ |
+| RF-RIF-01 | Lista de cosas | Baja | ✅ (local) |
+| RF-RIF-02 | Girar y asignar | Baja | ✅ (local) |
+| RF-RIF-03 | Guardar rifa | Baja | ✅ |
+| RF-RIF-04 | Ver última rifa | Baja | ✅ |
+| RF-RIF-05 | Historial de rifas | Baja | ✅ |
+| RF-RIF-06 | Eliminar rifa | Baja | ✅ |
+| RF-RIF-07 | Reiniciar/limpiar | Baja | ✅ |
+| RF-SIS-01 | Health check | Media | ✅ |
+| RF-SIS-02 | Despertar servidor | Media | ✅ |
+| RF-SIS-03 | Servir avatares | Media | ✅ |
+| RF-SIS-04 | Tema 8-bit | Baja | ✅ |
+| RF-SIS-05 | Easter eggs | Baja | ✅ |
+
+### 1.2 Requisitos no funcionales (RNF)
+
+| ID | Categoría | Enunciado | Verificación |
+|----|-----------|-----------|--------------|
+| RNF-01 | Rendimiento | Carga < 2 s con servidor despierto. | Prueba manual / Lighthouse web. |
+| RNF-02 | Seguridad | Operaciones sensibles requieren auth. | **No cumple del todo** (H-01). |
+| RNF-03 | Seguridad | Upload limitado a imágenes ≤ 5 MB. | `multer` fileFilter/limits. |
+| RNF-04 | Integridad | Deuda nunca negativa tras abono. | Cláusula `$set:0` en pago. |
+| RNF-05 | Trazabilidad | Editar registro deja auditoría. | `historialModificaciones`. |
+| RNF-06 | Usabilidad | UI retro coherente, español, alerts. | Revisión visual. |
+| RNF-07 | Compatibilidad | Android/iOS/Web. | Expo managed + `react-native-web`. |
+| RNF-08 | Mantenibilidad | Frontend TS, backend JS. | `tsconfig.json`, `package.json`. |
+| RNF-09 | Disponibilidad | Tolerar cold-start. | `ServerWakeContext`. |
+| RNF-10 | Portabilidad | Config por env. | `.env`, `EXPO_PUBLIC_API_URL`. |
+| RNF-11 | Escalabilidad | Un grupo/banco; sin paginación. | Limitación conocida. |
+| RNF-12 | Localización | Fechas `es-MX`, nombres en mayúsculas. | Uso de `toLocaleDateString`. |
+
+### 1.3 Reglas de negocio (RN)
+
+| ID | Regla |
+|----|-------|
+| RN-01 | `total = dojos − pendejos − mimidos − castitontos`; `chescos` neutral. |
+| RN-02 | Un jugador no puede registrar `dojos > 0` dos veces en la misma semana. |
+| RN-03 | Semana en formato `AAAA-Snn`. |
+| RN-04 | Apuesta: ganador +`cantidad × nºPerdedores`; perdedores −`cantidad`. Sin límite de saldo. |
+| RN-05 | Pago de deuda: `banco += monto`, `deuda = max(0, deuda − monto)`. |
+| RN-06 | Gasto: `banco -= monto` (si hay saldo), `deuda += monto`; se divide entre seleccionados. |
+| RN-07 | Highscore solo sube si es mayor. |
+| RN-08 | Cosa rifada queda no disponible hasta reiniciar. |
+| RN-09 | Conteo por lote solo envía valores ≠ 0. |
+| RN-10 | Editar registro ajusta totales por la diferencia. |
+
+---
+
+## 2. Matriz de trazabilidad (requisito → código → endpoint)
+
+| Requisito | Modelo | Ruta backend | Cliente móvil |
+|-----------|--------|--------------|---------------|
+| RF-USU-01..07 | `Usuario`, `RegistroSemanal` | `backend/src/routes/usuarios.js` | `mobile/services/api.ts` (USUARIOS), `conteo.tsx` |
+| RF-CON-01..10 | `RegistroSemanal`, `Usuario` | `backend/src/routes/conteoSemanal.js` | `app/(tabs)/conteo.tsx`, `components/FormularioPuntos.tsx` |
+| RF-TAB-01..03 | `Usuario`, `RegistroSemanal` | `backend/src/routes/tablaGlobal.js` | `app/(tabs)/tabla.tsx` |
+| RF-BAN-01..07 | `Banco`, `Transaccion`, `Usuario` | `backend/src/routes/banco.js` | `app/(tabs)/banco.tsx`, `components/PasswordModal.tsx` |
+| RF-APU-01..06 | `Apuesta`, `Usuario` | `backend/src/routes/apuestas.js` | `app/(tabs)/minijuego.tsx`, `components/Ruleta.tsx` |
+| RF-HSC-01..06 | `Highscore` | `backend/src/routes/highscores.js` | `packages/components/games/*`, `services/api.ts` |
+| RF-RIF-01..07 | `DojoRifa` | `backend/src/routes/dojoRifa.js` | `app/(tabs)/dojo.tsx` |
+| RF-SIS-01..05 | — | `backend/src/index.js` | `_layout.tsx`, `context/ServerWakeContext.tsx` |
+
+Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
+
+---
+
+## 3. Backlog priorizado de cambios
+
+> Prioridad: **P0** = bloqueante/seguridad, **P1** = correctitud, **P2** = mejora, **P3** = nice-to-have.
+> Cada ítem incluye criterio de aceptación y archivos afectados.
+
+### 3.1 P0 — Seguridad y datos críticos
+
+| ID | Tarea | Criterio de aceptación | Archivos |
+|----|-------|------------------------|----------|
+| B-01 | **Mover autenticación al backend.** La contraseña `StAnBanco2026` está hardcodeada en el bundle. Implementar login/PIN validado en servidor (JWT o token) y proteger rutas mutables. | Sin token válido, `POST/PUT/DELETE` responden 401. La contraseña no aparece en el código cliente. | `mobile/components/PasswordModal.tsx`, `mobile/services/api.ts`, `backend/src/**` |
+| B-02 | **Validar propiedad/roles** en operaciones sensibles (pagos, gastos, edición histórica, apuestas). | Solo usuarios autorizados pueden ejecutar. | Nuevo middleware `auth`. |
+| B-03 | **Corregir filtro de semanas (H-04).** Añadir `fechaInicio` (Date) a `RegistroSemanal` o comparar por string correctamente. | `GET /conteo-semanal/ultimas-dos-semanas` devuelve registros reales de las últimas 2 semanas. | `backend/src/models/RegistroSemanal.js`, `conteoSemanal.js`, `tablaGlobal.js` |
+| B-04 | **Validar saldo en apuestas.** No permitir que un perdedor quede negativo (o definir política). | Resolver con saldo insuficiente → 400 o recorte controlado. | `backend/src/routes/apuestas.js` |
+| B-05 | **Cascada/soft-delete al eliminar usuario.** Resolver registros, transacciones, highscores y apuestas huérfanas. | Borrar usuario no deja referencias colgantes. | `backend/src/routes/usuarios.js` |
+| B-06 | **Persistir fotos fuera del disco efímero** (S3/Cloudinary) o documentar la limitación. | Las fotos sobreviven redespliegues. | `backend/src/routes/usuarios.js`, config storage. |
+
+### 3.2 P1 — Correctitud
+
+| ID | Tarea | Criterio de aceptación | Archivos |
+|----|-------|------------------------|----------|
+| B-07 | **Arreglar guardado de highscores (H-05).** Asignar `jugadorActivo` o seleccionar jugador antes de jugar. | Jugar con un jugador guarda su récord en servidor. | `app/(tabs)/minijuego.tsx`, `components/games/*` |
+| B-08 | **Operaciones atómicas** con `$inc`/transacciones en puntos, banco y resoluciones. | Sin pérdidas por concurrencia. | `conteoSemanal.js`, `banco.js`, `apuestas.js` |
+| B-09 | **Unificar cálculo de `total`** en un solo lugar (backend) y consumirlo. | El cliente no recalcula; usa `usuario.total`. | `tabla.tsx`, `tablaGlobal.js` |
+| B-10 | **Validación de entrada** con `express-validator` (dependencia ya instalada pero sin uso). | Payloads inválidos → 422 con detalle. | `backend/src/routes/*` |
+| B-11 | **Manejo centralizado de errores coherente.** Hoy las rutas capturan y responden; el `errorHandler` global casi no se usa. | Errores homogéneos `{ success, message }`. | `errorHandler.js`, rutas |
+| B-12 | **Validar `avatar` contra catálogo** en backend. | Avatar inválido → 400. | `models/Usuario.js` |
+| B-13 | **Semana ISO correcta** (actualmente aproximada). | Semana coincide con ISO-8601 (o se define una regla propia). | `app/(tabs)/conteo.tsx` |
+
+### 3.3 P2 — Mejoras funcionales
+
+| ID | Tarea | Beneficio | Archivos |
+|----|-------|-----------|----------|
+| B-14 | Paginación en historiales (registros, transacciones, rifas). | Escala con el uso. | rutas + cliente |
+| B-15 | Edición de apuestas pendientes (cambiar participantes/cantidad). | Flexibilidad. | `apuestas.js`, `minijuego.tsx` |
+| B-16 | Exportar también a PDF/CSV y filtrar por rango de fechas. | Reportes. | `tablaGlobal.js` |
+| B-17 | Notificación/Toast en vez de `Alert` para feedback no bloqueante. | UX. | componentes UI |
+| B-18 | Persistir lista de "cosas" de la rifa en backend (hoy solo `AsyncStorage`). | Multidispositivo. | `dojoRifa.js`, `dojo.tsx` |
+| B-19 | Historial de la rifa por jugador (hoy solo texto `jugador`). | Analítica. | `models/DojoRifa.js` |
+| B-20 | Panel de administración web. | Gestión cómoda. | nuevo frontend |
+
+### 3.4 P3 — Calidad y operación
+
+| ID | Tarea | Beneficio |
+|----|-------|-----------|
+| B-21 | Tests unitarios (Jest) de lógica de negocio (total, apuestas, banco). | Evita regresiones. |
+| B-22 | Tests de integración de endpoints (supertest + Mongo en memoria). | Confianza en API. |
+| B-23 | CI/CD (GitHub Actions: lint + tests + build). | Calidad continua. |
+| B-24 | Docker Compose (Mongo + API) y variables de entorno documentadas. | Reproducibilidad. |
+| B-25 | Migrar backend a TypeScript y compartir tipos con `mobile/types`. | Menos desalineación. |
+| B-26 | Rate limiting y `helmet` en Express. | Endurecimiento. |
+| B-27 | Logs estructurados (pino/winston). | Observabilidad. |
+| B-28 | Documentar contrato con OpenAPI/Swagger. | Integración. |
+
+---
+
+## 4. Definición de "Hecho" (DoD) sugerida
+
+Un cambio se considera terminado cuando:
+1. Cumple el criterio de aceptación del requisito/backlog.
+2. No rompe los contratos de API documentados en `05-API.md`.
+3. Actualiza `docs/` si cambia el modelo de datos, endpoints o reglas.
+4. Pasa lint (`npm run lint` en `mobile`) y, cuando existan, tests.
+5. Se valida manualmente en al menos un dispositivo/emulador y en web (si aplica).
+
+---
+
+_Fin del documento 02._

@@ -1,0 +1,332 @@
+# 04 — Ingeniería Inversa: Arquitectura y Hallazgos
+
+**Objetivo:** describir cómo está construido el sistema, cómo fluyen los datos, qué depende de qué y
+qué problemas existen, para poder modificarlo con seguridad.
+
+---
+
+## 1. Panorama del repositorio
+
+```
+SuperSmash_info/
+├── README.md                 # visión general
+├── .gitignore
+├── backend/                  # API REST (Node + Express + MongoDB)
+│   ├── package.json
+│   ├── README.md
+│   └── src/
+│       ├── index.js          # arranque Express + CORS + estáticos + rutas
+│       ├── seed.js           # datos iniciales
+│       ├── config/
+│       │   └── database.js   # conexión Mongoose
+│       ├── middleware/
+│       │   └── errorHandler.js
+│       ├── models/           # 7 modelos Mongoose
+│       │   ├── index.js
+│       │   ├── Usuario.js
+│       │   ├── Banco.js
+│       │   ├── RegistroSemanal.js
+│       │   ├── Transaccion.js
+│       │   ├── Apuesta.js
+│       │   ├── Highscore.js
+│       │   └── DojoRifa.js
+│       └── routes/           # 7 grupos de rutas
+│           ├── index.js
+│           ├── usuarios.js
+│           ├── conteoSemanal.js
+│           ├── banco.js
+│           ├── apuestas.js
+│           ├── tablaGlobal.js
+│           ├── highscores.js
+│           └── dojoRifa.js
+└── mobile/                   # App Expo + React Native + TypeScript
+    ├── app.json / eas.json / tsconfig.json / package.json
+    ├── app/
+    │   ├── _layout.tsx       # providers + fuentes + splash
+    │   ├── modal.tsx
+    │   └── (tabs)/
+    │       ├── _layout.tsx   # tab bar (5 tabs + tabla oculta)
+    │       ├── index.tsx     # Inicio
+    │       ├── conteo.tsx    # Conteo semanal (pantalla grande)
+    │       ├── minijuego.tsx # Ruleta + apuestas + arcade
+    │       ├── dojo.tsx      # Rifa del Dojo
+    │       ├── tabla.tsx     # Tabla global (oculta del tab bar)
+    │       └── banco.tsx     # Banco / deudas
+    ├── components/           # UI reutilizable + juegos
+    │   ├── FormularioPuntos.tsx
+    │   ├── PasswordModal.tsx
+    │   ├── Avatar8Bit.tsx
+    │   ├── Ruleta.tsx
+    │   ├── SmashButton.tsx / SmashCard.tsx
+    │   ├── TarjetaUsuario.tsx / PointInput.tsx
+    │   ├── ServerWakeScreen.tsx
+    │   └── games/ (Snake, Tetris, FlappyYoshi, PacMan)
+    ├── context/              # AppContext, ServerWakeContext
+    ├── services/api.ts       # cliente HTTP (todos los endpoints)
+    ├── types/index.ts        # tipos de dominio
+    ├── constants/            # theme.ts, smashTheme.ts
+    └── hooks/                # color scheme / theme
+```
+
+---
+
+## 2. Arquitectura
+
+### 2.1 Capas
+
+```
+              ┌─────────────────────────────────────────────┐
+              │ PRESENTACIÓN (app/(tabs)/*, components/*)   │
+              │  - pantallas, modales, animaciones, SVG     │
+              └───────────────┬─────────────────────────────┘
+                              │ hooks/context
+              ┌───────────────▼─────────────────────────────┐
+              │ ESTADO GLOBAL (context/AppContext.tsx)      │
+              │  usuarios, banco, apuestasPendientes        │
+              │  refresh*()                                 │
+              └───────────────┬─────────────────────────────┘
+                              │
+              ┌───────────────▼─────────────────────────────┐
+              │ ACCESO A DATOS (services/api.ts)            │
+              │  fetch() tipado, API_URL, uploads           │
+              └───────────────┬─────────────────────────────┘
+                              │ HTTP JSON / multipart
+              ┌───────────────▼─────────────────────────────┐
+              │ API REST (backend/src/routes/*)             │
+              │  Express Router + validaciones inline       │
+              └───────────────┬─────────────────────────────┘
+                              │ Mongoose
+              ┌───────────────▼─────────────────────────────┐
+              │ PERSISTENCIA (backend/src/models/*, MongoDB)│
+              └─────────────────────────────────────────────┘
+```
+
+### 2.2 Stack y dependencias
+
+**Backend** (`backend/package.json`):
+| Dependencia | Uso |
+|---|---|
+| `express` | Servidor y routers |
+| `mongoose` | ODM |
+| `cors` | CORS abierto (`app.use(cors())`) |
+| `dotenv` | Variables de entorno |
+| `multer` | Subida de fotos (disco) |
+| `xlsx` | Exportación Excel |
+| `express-validator` | **Instalada pero no usada** |
+| `nodemon` (dev) | Auto-reload |
+
+**Frontend** (`mobile/package.json`, selección):
+| Dependencia | Uso |
+|---|---|
+| `expo` ~54, `expo-router` ~6 | Framework y navegación por archivos |
+| `react` 19, `react-native` 0.81 | UI |
+| `@react-navigation/*` | Tabs |
+| `@react-native-async-storage/async-storage` | Cache local |
+| `expo-image-picker` | Selección de foto |
+| `expo-sensors` | Acelerómetro (ruleta por shake) |
+| `react-native-svg` | Ruleta / gráficos |
+| `expo-av`, `expo-haptics`, `expo-font` | Audio/háptica/fuentes |
+| `@expo-google-fonts/press-start-2p`, `vt323` | Tipografías pixel |
+
+### 2.3 Configuración de red
+
+`mobile/services/api.ts`:
+```ts
+const API_URL =
+  process.env.EXPO_PUBLIC_API_URL ||
+  Constants.expoConfig?.extra?.apiUrl ||
+  'http://localhost:3000/api';
+```
+`app.json` → `extra.apiUrl = "https://supersmashinfo.onrender.com/api"`.
+`mobile/.env.example` → `EXPO_PUBLIC_API_URL=http://localhost:3000/api` + `PASSWORD_SECRET` (no usado).
+
+### 2.4 Navegación (app router)
+
+| Ruta | Pantalla | Visible en tabs |
+|---|---|---|
+| `(tabs)/index` | Inicio (menú, stats) | ✅ Inicio |
+| `(tabs)/conteo` | Conteo semanal | ✅ Conteo |
+| `(tabs)/minijuego` | Ruleta/Apuestas/Arcade | ✅ Apuestas |
+| `(tabs)/dojo` | Rifa del Dojo | ✅ Dojo |
+| `(tabs)/banco` | Banco/deudas | ✅ Banco |
+| `(tabs)/tabla` | Tabla global | ❌ `href: null` (se llega desde Conteo) |
+| `modal` | Modal genérico | — |
+
+---
+
+## 3. Flujos principales (secuencia)
+
+### 3.1 Arranque de la app
+```
+RootLayout -> ServerWakeProvider -> AppProvider -> Stack
+ServerWakeProvider: checkServerHealth(GET /usuarios) [3s]
+   si ok -> isServerAwake=true
+   si no -> waitForServerWake(12 intentos x 3s) con mensajes
+AppProvider: refreshAll() -> getUsuarios + getBanco + getApuestas (Promise.all)
+```
+
+### 3.2 Guardar conteo semanal
+```
+FormularioPuntos.onChange -> puntosUsuarios[usuarioId] (estado local) + AsyncStorage
+Guardar -> PasswordModal (contraseña) -> validar dojos/semana (cliente)
+  -> POST /api/conteo-semanal/batch {semana, registros[]}
+       por cada registro: guarda RegistroSemanal + Usuario.xxx += valor
+  -> refreshUsuarios() + limpiar AsyncStorage + recargar ultimas 2 semanas
+```
+
+### 3.3 Editar registro histórico
+```
+Historial modal -> selecciona registro -> modal edición
+Guardar -> PasswordModal -> PUT /api/conteo-semanal/:id
+  backend: calcula diferencias, push historialModificaciones, ajusta Usuario por Δ
+```
+
+### 3.4 Pago / gasto
+```
+Banco: selecciona jugadores, monto, nota, (checkbox deuda)
+  Pago:   POST /api/banco/pago  {usuarioId, monto, pagoDeuda}
+          -> Transaccion + Banco.$inc(+monto) + (si deuda) Usuario.deuda -= monto (min 0)
+  Gasto:  POST /api/banco/gasto {usuarioId, monto, descripcion}
+          -> valida saldo -> Transaccion(retiro) + Banco.$inc(-monto) + Usuario.deuda += monto
+```
+
+### 3.5 Apuesta
+```
+Crear: POST /api/apuestas {participantes[], tipoPunto, cantidad} -> pendiente
+Resolver: POST /api/apuestas/:id/resolver {ganadorId}
+  perdedores: Usuario[tipoPunto] -= cantidad
+  ganador:    Usuario[tipoPunto] += cantidad * nºPerdedores
+  estado = resuelta
+```
+
+### 3.6 Rifa del Dojo
+```
+Local (AsyncStorage): cosas[], resultados[]
+Girar -> elige cosa disponible -> asignar a jugador -> resultados + no disponible
+Dojo terminado -> POST /api/dojo-rifa {nombre, resultados[]}
+Ver última -> GET /api/dojo-rifa/ultima
+```
+
+---
+
+## 4. Modelo de estado en el cliente
+
+`AppContext` mantiene:
+- `usuarios: Usuario[]` — fuente para conteo, banco, apuestas, dojo.
+- `banco: Banco | null` — total del banco.
+- `apuestasPendientes: Apuesta[]` — filtradas de `getApuestas()` por `estado === 'pendiente'`.
+- `loading`, `error`.
+
+Otros estados viven por pantalla (p. ej. `puntosUsuarios`, `historialSemanas`, `historialCompleto`,
+`cosas`, `resultados`). El conteo en curso y la rifa se cachean en `AsyncStorage` con claves:
+- `conteo_semanal_puntos`
+- `dojo_cosas_lista`, `dojo_resultados`
+
+---
+
+## 5. Contratos de datos cliente ↔ servidor
+
+- `mobile/types/index.ts` define `Usuario`, `Banco`, `RegistroSemanal`, `Transaccion`, `Apuesta`,
+  `TipoPunto`, `AvatarId`, `ResumenUsuario`, etc.
+- `mobile/services/api.ts` define además `Highscore`, `DojoRifa`, `GameType`.
+- **No hay tipos compartidos** entre backend y frontend: los contratos se mantienen a mano. Cambiar un
+  modelo en `backend/src/models` exige actualizar `types/index.ts` y `services/api.ts`.
+
+---
+
+## 6. Deuda técnica y hallazgos
+
+### 6.1 Seguridad
+
+| ID | Hallazgo | Evidencia | Severidad |
+|----|----------|-----------|-----------|
+| **H-01** | Contraseña de autorización **hardcodeada** en el cliente. | `mobile/components/PasswordModal.tsx`: `const SECURE_PASSWORD = 'StAnBanco2026'`. | 🔴 Alta |
+| **H-02** | API **sin autenticación**: cualquiera con la URL puede mutar datos. | Todas las rutas aceptan peticiones sin token. | 🔴 Alta |
+| **H-03** | **CORS abierto** a cualquier origen. | `app.use(cors())` en `index.js`. | 🟠 Media |
+| **H-03b** | `PASSWORD_SECRET` documentada en `.env.example` pero no usada. | `mobile/.env.example`. | 🟡 Baja |
+
+> La contraseña también está expuesta en el repositorio/commits (texto plano). Debe rotarse y
+> moverse al backend.
+
+### 6.2 Correctitud / lógica
+
+| ID | Hallazgo | Evidencia | Impacto |
+|----|----------|-----------|---------|
+| **H-04** | Filtro de semanas compara `String` (`semana`) con `Date`. | `conteoSemanal.js` y `tablaGlobal.js`: `semana: { $gte: dosSemanasAtras }`. | "Últimas 2 semanas" puede venir vacío → historial reciente y validación de dojos fallan. |
+| **H-05** | `jugadorActivo` nunca se asigna; los juegos no guardan highscores desde la pestaña. | `minijuego.tsx`: `usuarioId={jugadorActivo || undefined}` y no hay `setJugadorActivo`. | RF-HSC-03 no funciona en la práctica. |
+| **H-06** | Puntos y deudas con read-modify-save (no atómico). | `conteoSemanal.js` (`usuario.dojos += ...; save()`), `apuestas.js`. | Condiciones de carrera; pérdida de actualizaciones. |
+| **H-07** | Apuestas sin validar saldo → puntos pueden quedar negativos. | `apuestas.js` resta sin comprobar. | Integridad del juego. |
+| **H-08** | `errorHandler` global casi no se usa; cada ruta hace `try/catch` propio. | Rutas devuelven `res.status(...)` directamente. | Inconsistencia de errores. |
+| **H-09** | `express-validator` declarado pero sin uso. | `backend/package.json`. | Dependencia muerta; sin validación formal. |
+| **H-10** | Semana ISO aproximada: `Math.ceil((díasDelAño+1)/7)`. | `conteo.tsx`. | Desfase en bordes de año/semana. |
+| **H-11** | `RegistroSemanal.semana` puede recibir `new Date()` (cast a string) si no se envía. | `conteoSemanal.js`. | Datos con formato inconsistente. |
+| **H-12** | El total se calcula en backend (virtual) y **también** en cliente (`tabla.tsx`). | Duplicación de `RN-01`. | Riesgo de divergencia si cambia la regla. |
+| **H-13** | `tabla-global/exportar` repite la misma columna (`ACTUAL` = `TOTAL`). | `tablaGlobal.js` líneas 74-83. | Reporte engañoso. |
+| **H-14** | `Banco` singleton sin `_id` fijo. | `banco.js` usa `findOne()`. | Riesgo de múltiples documentos. |
+| **H-15** | Borrado de usuario sin cascada. | `usuarios.js` `findByIdAndDelete`. | Registros huérfanos. |
+| **H-16** | Fotos en disco efímero (Render). | `usuarios.js` + `/uploads`. | Se pierden al redesplegar. |
+| **H-17** | `registrosemanals`, `apuestas`, `transaccions` sin índices relevantes. | Modelos. | Degradación con volumen. |
+| **H-18** | No hay tests. | No existen archivos de test. | Sin red de seguridad. |
+| **H-19** | `Avatar8Bit` mantiene 18 avatares y `types` los lista; backend no valida. | `Usuario.avatar` sin `enum`. | Datos inválidos posibles vía API. |
+| **H-20** | Validación de "un dojo por semana" solo contra las 2 semanas cargadas. | `conteo.tsx` usa `historialSemanas`. | Se puede burlar si el registro es más antiguo o el filtro falla. |
+
+### 6.3 UX / mantenibilidad
+
+| ID | Hallazgo |
+|----|----------|
+| H-21 | Varias pantallas usan `Alert` bloqueante para feedback. |
+| H-22 | Datos de "ganadores anuales" hardcodeados en `conteo.tsx`. |
+| H-23 | Estilos extensos y duplicados en pantallas (varios `StyleSheet` grandes). |
+| H-24 | Dos paletas (`constants/theme.ts` y `constants/smashTheme.ts`) con nombres distintos. |
+| H-25 | Backend en JS y frontend en TS sin tipos compartidos. |
+| H-26 | `README` raíz no lista todos los endpoints (p. ej. highscores, dojo-rifa). |
+
+---
+
+## 7. Guía rápida para modificar el sistema
+
+### 7.1 Añadir un campo a un jugador
+1. `backend/src/models/Usuario.js` → declarar campo y default.
+2. `mobile/types/index.ts` → añadir a `Usuario`.
+3. Pantallas que lo usen (`conteo.tsx`, `tabla.tsx`, `banco.tsx`).
+4. Si afecta total → actualizar `virtual('total')` **y** `tabla.tsx`.
+5. Documentar en `03-BASE-DE-DATOS.md`.
+
+### 7.2 Añadir un endpoint
+1. Crear/editar archivo en `backend/src/routes/`.
+2. Montarlo en `backend/src/routes/index.js`.
+3. Añadir función tipada en `mobile/services/api.ts`.
+4. Documentar en `05-API.md` y trazar en `02-REQUISITOS.md`.
+
+### 7.3 Añadir una pantalla
+1. Crear archivo en `mobile/app/(tabs)/`.
+2. Registrarla en `app/(tabs)/_layout.tsx` (visible u oculta con `href: null`).
+3. Usar `useApp()` para datos globales y `services/api.ts` para red.
+
+### 7.4 Cambiar la regla de puntos
+1. `models/Usuario.js` → `virtual('total')`.
+2. `tabla.tsx` → cálculo local (o eliminarlo y confiar en backend, ver B-09).
+3. Reglas en `conteoSemanal.js` / `apuestas.js`.
+4. Tests recomendados (B-21).
+
+---
+
+## 8. Glosario de archivos críticos
+
+| Archivo | Por qué es crítico |
+|---|---|
+| `backend/src/index.js` | Punto de entrada: CORS, JSON, estáticos, montaje de rutas. |
+| `backend/src/routes/index.js` | Define todos los prefijos `/api/*`. |
+| `backend/src/models/Usuario.js` | Define la regla del `total` (negocio central). |
+| `backend/src/routes/conteoSemanal.js` | Núcleo de la lógica de conteo y edición. |
+| `backend/src/routes/banco.js` | Lógica monetaria (pagos/gastos/deuda). |
+| `backend/src/routes/apuestas.js` | Transferencia de puntos. |
+| `mobile/services/api.ts` | Contrato único cliente↔servidor. |
+| `mobile/context/AppContext.tsx` | Estado global y refresco. |
+| `mobile/components/PasswordModal.tsx` | Gate de seguridad (a migrar). |
+| `mobile/app/(tabs)/conteo.tsx` | Pantalla más compleja (conteo, historial, edición). |
+| `mobile/app/(tabs)/banco.tsx` | Flujos monetarios en cliente. |
+
+---
+
+_Fin del documento 04._

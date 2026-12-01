@@ -120,6 +120,17 @@ npm run dev        # Servidor con nodemon
 npm start          # Servidor producción
 ```
 
+## Documentación
+
+La documentación técnica completa (SRS, base de datos, requisitos y análisis de ingeniería inversa)
+está en la carpeta [`docs/`](./docs/README.md):
+
+- [`docs/01-SRS.md`](./docs/01-SRS.md) — Especificación de Requisitos de Software.
+- [`docs/02-REQUISITOS.md`](./docs/02-REQUISITOS.md) — Requisitos, trazabilidad y backlog de cambios.
+- [`docs/03-BASE-DE-DATOS.md`](./docs/03-BASE-DE-DATOS.md) — Diagrama ER y diccionario de datos.
+- [`docs/04-INGENIERIA-INVERSA.md`](./docs/04-INGENIERIA-INVERSA.md) — Arquitectura, flujos y deuda técnica.
+- [`docs/05-API.md`](./docs/05-API.md) — Referencia de endpoints de la API REST.
+
 ## Licencia
 
 MIT License - Uso personal
