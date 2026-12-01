@@ -57,6 +57,8 @@ SuperSmash_info/
     │   ├── PasswordModal.tsx
     │   ├── Avatar8Bit.tsx
     │   ├── Ruleta.tsx
+    │   ├── RuletaCarga.tsx   # ruleta offline de la pantalla de carga
+    │   ├── ruletaGeometria.ts # SVG/rotación compartidos por ambas ruletas
     │   ├── SmashButton.tsx / SmashCard.tsx
     │   ├── TarjetaUsuario.tsx / PointInput.tsx
     │   ├── ServerWakeScreen.tsx
@@ -162,6 +164,8 @@ RootLayout -> ServerWakeProvider -> AppProvider -> Stack
 ServerWakeProvider: checkServerHealth(GET /usuarios) [3s]
    si ok -> isServerAwake=true
    si no -> waitForServerWake(12 intentos x 3s) con mensajes
+             (mientras tanto ServerWakeScreen muestra la ruleta offline RuletaCarga:
+              4 jugadores -> elimina uno por giro -> campeón -> reinicia)
 AppProvider: refreshAll() -> getUsuarios + getBanco + getApuestas (Promise.all)
 ```
 

@@ -7,6 +7,48 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-01 — Ruleta offline en la pantalla de carga
+
+**Tipo:** UX/UI
+**Motivo:** la espera de conexión (cold start del hosting gratuito) era una pantalla estática con
+puntos suspensivos. Se añadió un sorteo animado que entretiene sin depender de la red.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `mobile/components/RuletaCarga.tsx` | **Nuevo.** Ruleta 100 % offline con 4 jugadores (Fano, Chino, MikeyN, MikeyB). Gira sola, elimina al elegido en cada vuelta, corona al último y reinicia el ciclo. Sin red, sin acelerómetro y sin botones. |
+| `mobile/components/ruletaGeometria.ts` | **Nuevo.** Geometría SVG y cálculo de rotación compartidos por ambas ruletas. |
+| `mobile/components/Ruleta.tsx` | Usa la geometría compartida (se eliminó el cálculo duplicado). Comportamiento intacto. |
+| `mobile/components/ServerWakeScreen.tsx` | Muestra `RuletaCarga` en lugar del icono giratorio; el icono de error `!` se conserva para el estado fallido. |
+
+### Comportamiento
+
+- Ciclo: espera 0.6 s → giro 1.9 s → anuncia al elegido 1 s → lo elimina.
+- Con 4 jugadores se necesitan 3 giros; al quedar uno se muestra la tarjeta **🏆 campeón** 2.2 s y
+  vuelve a empezar con los cuatro.
+- Los eliminados aparecen tachados bajo la ruleta.
+- La rotación se acumula entre giros, así que la ruleta no "salta" al empezar cada vuelta.
+- Si el servidor responde a la primera, la pantalla desaparece y la ruleta nunca llega a montarse.
+
+### Verificación realizada
+
+```text
+npx tsc --noEmit                       → 0 errores
+npm run lint                           → 0 errores, 0 warnings
+npx expo export --platform web         → bundle correcto
+Render en navegador (build web apuntando a una API inexistente):
+  - se ven los 4 jugadores en la ruleta
+  - "SALIÓ: MikeyB" + Fano tachado tras el primer giro
+  - "🏆 Chino — ¡GANÓ LA RULETA!" con Fano/MikeyB/MikeyN tachados
+  - sin errores de consola propios (solo los fetch fallidos esperados)
+```
+
+> Pendiente en dispositivo real: validar que se vea bien en pantallas pequeñas y que no consuma
+> batería de más (ver `PRUEBAS.md`).
+
+---
+
 ## 2026-12-01 — B-02: autorización en todas las mutaciones (H-02 resuelto)
 
 **Tipo:** seguridad

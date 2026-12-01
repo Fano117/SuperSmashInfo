@@ -354,6 +354,13 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   dados de Apuestas → Snake; long-press 2 s en huevos del Banco → Flappy; secuencia alternada en
   trofeos de Tabla → Pacman.
 
+- **RF-SIS-06 — Ruleta offline en la pantalla de carga.**
+  Mientras la app despierta el servidor muestra una ruleta decorativa que funciona sin red. Tiene
+  cuatro jugadores por defecto (**Fano, Chino, MikeyN, MikeyB**); cada giro elimina al elegido y,
+  cuando queda uno, se corona como campeón y el ciclo se reinicia con los cuatro.
+  _Aceptación:_ la ruleta gira sola, va descartando jugadores, muestra al campeón y vuelve a empezar
+  sin intervención del usuario y sin consumir la API.
+
 ### 3.9 Autenticación de operaciones sensibles (RF-AUT)
 
 - **RF-AUT-01 — Iniciar sesión con contraseña.**

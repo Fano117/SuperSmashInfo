@@ -6,7 +6,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 **Última actualización:** 2026-12-01
 **Commit de referencia:** rama `main` (ver `git log`)
 **Entorno de verificación:** Windows, Node.js + npm, Expo SDK 54, sin emulador ni dispositivo.
-**Total:** 58 pruebas manuales (PR-01…PR-58) + 8 verificaciones automáticas (A-01…A-08).
+**Total:** 62 pruebas manuales (PR-01…PR-62) + 9 verificaciones automáticas (A-01…A-09).
 
 ---
 
@@ -32,6 +32,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | A-06 | **Autenticación (unit/integración)** | Express + `fetch` sobre `/auth/login` y ruta protegida de prueba | ✅ 401/200/429 correctos, token manipulado rechazado |
 | A-07 | **Backend en vivo** | `npm start` + `GET /health` + login real + mutaciones sin token | ✅ Mongo conectado; login 200; `/banco/pago`, `/conteo-semanal/batch` y `/apuestas` → 401 |
 | A-08 | **Mutaciones restantes (B-02)** | Backend en vivo: `POST/PUT/DELETE` de usuarios, dojo-rifa, highscores y cancelar apuesta | ✅ sin token → 401; con token → 404/400 de validación (no 401); `GET` sigue en 200 |
+| A-09 | **Ruleta de la pantalla de carga** | Build web apuntando a una API inexistente + captura en navegador | ✅ 4 jugadores, eliminación por giro, campeón y reinicio; sin errores propios en consola |
 
 > **Limitación:** no hay tests unitarios ni de integración en el repo (backlog B-21/B-22).
 > Las verificaciones anteriores cubren compilación y tipos, **no comportamiento en ejecución**.
@@ -160,6 +161,15 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | PR-44 | **Web** | `npm run web` | Navegación y pantallas funcionan | ⬜ |
 | PR-45 | **Android** | `npm run android` | App nativa operativa | ⬜ |
 | PR-46 | **iOS** | `npm run ios` (macOS) | App nativa operativa | ⬜ |
+
+### 2.12 Pantalla de carga (prioridad baja)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-59 | **Ruleta en la carga** | Abrir la app con el servidor dormido | Aparece la ruleta con Fano, Chino, MikeyN y MikeyB girando sola | ⬜ |
+| PR-60 | **Eliminación progresiva** | Observar 3 giros seguidos | Cada giro deja un nombre tachado; quedan 4 → 3 → 2 → 1 | ⬜ |
+| PR-61 | **Campeón y reinicio** | Esperar a que quede uno | Muestra 🏆 con el nombre y a los 2 s vuelve a los cuatro jugadores | ⬜ |
+| PR-62 | **Pantallas pequeñas** | Abrir en un teléfono de 5" | La ruleta, el progreso y el botón de reintento entran sin recortes | ⬜ |
 
 ---
 

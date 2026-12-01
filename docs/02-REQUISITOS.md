@@ -64,6 +64,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RF-SIS-03 | Servir avatares | Media | ✅ |
 | RF-SIS-04 | Tema 8-bit | Baja | ✅ |
 | RF-SIS-05 | Easter eggs | Baja | ✅ |
+| RF-SIS-06 | Ruleta offline de carga | Baja | ✅ |
 
 ### 1.2 Requisitos no funcionales (RNF)
 
@@ -110,7 +111,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RF-APU-01..06 | `Apuesta`, `Usuario` | `backend/src/routes/apuestas.js` | `app/(tabs)/minijuego.tsx`, `components/Ruleta.tsx` |
 | RF-HSC-01..06 | `Highscore` | `backend/src/routes/highscores.js` | `packages/components/games/*`, `services/api.ts` |
 | RF-RIF-01..07 | `DojoRifa` | `backend/src/routes/dojoRifa.js` | `app/(tabs)/dojo.tsx` |
-| RF-SIS-01..05 | — | `backend/src/index.js` | `_layout.tsx`, `context/ServerWakeContext.tsx` |
+| RF-SIS-01..06 | - | `backend/src/index.js` | `_layout.tsx`, `context/ServerWakeContext.tsx`, `components/RuletaCarga.tsx` |
 
 Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
 
