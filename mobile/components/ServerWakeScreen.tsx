@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useServerWake } from '../context/ServerWakeContext';
+import RuletaCarga from './RuletaCarga';
 
 const { width, height } = Dimensions.get('window');
 
@@ -24,7 +25,6 @@ export default function ServerWakeScreen() {
 
   // Animaciones
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const rotateAnim = useRef(new Animated.Value(0)).current;
   const progressAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
   const starAnims = useRef(
@@ -55,22 +55,6 @@ export default function ServerWakeScreen() {
 
     return () => pulse.stop();
   }, [pulseAnim]);
-
-  // Animación de rotación del icono
-  useEffect(() => {
-    if (isChecking) {
-      const rotate = Animated.loop(
-        Animated.timing(rotateAnim, {
-          toValue: 1,
-          duration: 2000,
-          useNativeDriver: true,
-        })
-      );
-      rotate.start();
-
-      return () => rotate.stop();
-    }
-  }, [isChecking, rotateAnim]);
 
   // Animación de progreso
   useEffect(() => {
@@ -118,11 +102,6 @@ export default function ServerWakeScreen() {
     return null;
   }
 
-  const rotateInterpolate = rotateAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
-
   const progressWidth = progressAnim.interpolate({
     inputRange: [0, 1],
     outputRange: ['0%', '100%'],
@@ -161,15 +140,12 @@ export default function ServerWakeScreen() {
           SUPER SMASH
         </Animated.Text>
 
-        {/* Icono animado */}
-        <Animated.Text
-          style={[
-            styles.icon,
-            { transform: [{ rotate: isChecking ? rotateInterpolate : '0deg' }] },
-          ]}
-        >
-          {hasError ? '!' : isChecking ? '@' : '+'}
-        </Animated.Text>
+        {/* Icono de error o ruleta offline mientras se conecta */}
+        {hasError ? (
+          <Text style={styles.icon}>!</Text>
+        ) : (
+          <RuletaCarga />
+        )}
 
         {/* Mensaje de estado */}
         <Text style={styles.message}>{statusMessage}</Text>

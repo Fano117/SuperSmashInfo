@@ -4,6 +4,12 @@ import Svg, { Path, G, Text as SvgText } from 'react-native-svg';
 import { Accelerometer } from 'expo-sensors';
 import { SmashColors, SmashSpacing, SmashSizes } from '@/constants/smashTheme';
 import SmashButton from './SmashButton';
+import {
+  RULETA_COLORS,
+  calcularRotacionObjetivo,
+  createPieSlice,
+  getTextPosition,
+} from './ruletaGeometria';
 
 interface RuletaProps {
   opciones: string[];
@@ -37,14 +43,10 @@ export default function Ruleta({ opciones, onResultado }: RuletaProps) {
     setGirando(true);
 
     const resultIndex = Math.floor(Math.random() * opciones.length);
-    const segmentAngle = 360 / opciones.length;
-
-    const segmentCenterAngle = resultIndex * segmentAngle + segmentAngle / 2;
-    const baseRotation = 360 - segmentCenterAngle;
 
     // Vueltas base (3) + vueltas extra basadas en la intensidad del shake
     const vueltas = 3 + Math.floor(intensity);
-    const totalRotation = 360 * vueltas + baseRotation;
+    const totalRotation = calcularRotacionObjetivo(resultIndex, opciones.length, vueltas);
 
     // Duración basada en las vueltas (más vueltas = más tiempo)
     const duration = 2000 + (vueltas * 400);
@@ -126,11 +128,7 @@ export default function Ruleta({ opciones, onResultado }: RuletaProps) {
     setGirando(true);
 
     const resultIndex = Math.floor(Math.random() * opciones.length);
-    const segmentAngle = 360 / opciones.length;
-
-    const segmentCenterAngle = resultIndex * segmentAngle + segmentAngle / 2;
-    const baseRotation = 360 - segmentCenterAngle;
-    const totalRotation = 360 * 5 + baseRotation;
+    const totalRotation = calcularRotacionObjetivo(resultIndex, opciones.length, 5);
 
     rotacion.setValue(0);
 
@@ -143,44 +141,6 @@ export default function Ruleta({ opciones, onResultado }: RuletaProps) {
       setGirando(false);
       onResultado(opciones[resultIndex], resultIndex);
     });
-  };
-
-  const colors = [
-    SmashColors.accent,
-    SmashColors.tertiary,
-    SmashColors.fire,
-    SmashColors.dojos,
-    SmashColors.chescos,
-    SmashColors.mimidos,
-    SmashColors.pendejos,
-    SmashColors.castitontos,
-  ];
-
-  const createPieSlice = (index: number, total: number) => {
-    const anglePerSlice = (2 * Math.PI) / total;
-    const startAngle = index * anglePerSlice - Math.PI / 2;
-    const endAngle = (index + 1) * anglePerSlice - Math.PI / 2;
-
-    const x1 = RADIUS + RADIUS * Math.cos(startAngle);
-    const y1 = RADIUS + RADIUS * Math.sin(startAngle);
-    const x2 = RADIUS + RADIUS * Math.cos(endAngle);
-    const y2 = RADIUS + RADIUS * Math.sin(endAngle);
-
-    const largeArcFlag = anglePerSlice > Math.PI ? 1 : 0;
-
-    return `M ${RADIUS} ${RADIUS} L ${x1} ${y1} A ${RADIUS} ${RADIUS} 0 ${largeArcFlag} 1 ${x2} ${y2} Z`;
-  };
-
-  const getTextPosition = (index: number, total: number) => {
-    const anglePerSlice = (2 * Math.PI) / total;
-    const midAngle = (index + 0.5) * anglePerSlice - Math.PI / 2;
-    const textRadius = RADIUS * 0.65;
-
-    return {
-      x: RADIUS + textRadius * Math.cos(midAngle),
-      y: RADIUS + textRadius * Math.sin(midAngle),
-      rotation: (midAngle * 180) / Math.PI + 90,
-    };
   };
 
   const spin = rotacion.interpolate({
@@ -238,13 +198,13 @@ export default function Ruleta({ opciones, onResultado }: RuletaProps) {
           <Svg width={SVG_SIZE} height={SVG_SIZE}>
             <G>
               {opciones.map((opcion, index) => {
-                const color = colors[index % colors.length];
-                const textPos = getTextPosition(index, opciones.length);
+                const color = RULETA_COLORS[index % RULETA_COLORS.length];
+                const textPos = getTextPosition(index, opciones.length, RADIUS);
 
                 return (
                   <G key={index}>
                     <Path
-                      d={createPieSlice(index, opciones.length)}
+                      d={createPieSlice(index, opciones.length, RADIUS)}
                       fill={color}
                       stroke={SmashColors.border}
                       strokeWidth={2}
