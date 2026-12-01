@@ -17,7 +17,9 @@ import Svg, { Path, G, Text as SvgText } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useApp } from '@/context/AppContext';
 import { SmashColors } from '@/constants/theme';
-import { guardarDojoRifa, getUltimaDojoRifa, DojoRifa } from '@/services/api';
+import { guardarDojoRifa, getUltimaDojoRifa, DojoRifa, hasAuthToken } from '@/services/api';
+import PasswordModal from '@/components/PasswordModal';
+import { useAuthGate } from '@/hooks/useAuthGate';
 
 const { width } = Dimensions.get('window');
 const WHEEL_SIZE = width - 80;
@@ -67,6 +69,9 @@ export default function DojoScreen() {
   // Estados principales
   const [cosas, setCosas] = useState<Cosa[]>([]);
   const [resultados, setResultados] = useState<Resultado[]>([]);
+
+  // Autorización para guardar la rifa en el servidor
+  const authRifa = useAuthGate();
 
   // Estados para modales
   const [modalAgregar, setModalAgregar] = useState(false);
@@ -301,6 +306,11 @@ export default function DojoScreen() {
   const handleGuardarRifa = async () => {
     if (resultados.length === 0) {
       Alert.alert('Sin resultados', 'No hay resultados para guardar');
+      return;
+    }
+
+    if (!hasAuthToken()) {
+      authRifa.pedirAutorizacion(handleGuardarRifa);
       return;
     }
 
@@ -850,6 +860,14 @@ export default function DojoScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Modal: Contraseña para guardar la rifa en el servidor */}
+      <PasswordModal
+        visible={authRifa.visible}
+        onCancel={authRifa.cancelar}
+        onSuccess={authRifa.confirmar}
+        title="🔐 GUARDAR RIFA"
+      />
     </View>
   );
 }

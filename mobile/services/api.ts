@@ -126,6 +126,10 @@ export const clearAuthToken = (): void => {
   authToken = null;
 };
 
+function authHeaders(): Record<string, string> {
+  return authToken ? { Authorization: `Bearer ${authToken}` } : {};
+}
+
 export interface LoginResponse {
   token: string;
   expiresAt: string;
@@ -150,7 +154,7 @@ async function fetchApi<T>(endpoint: string, options?: RequestInit): Promise<T> 
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      ...authHeaders(),
       ...(options?.headers as Record<string, string> | undefined),
     },
   });
@@ -231,12 +235,16 @@ export const subirFotoPerfil = async (
     body: formData,
     headers: {
       'Content-Type': 'multipart/form-data',
+      ...authHeaders(),
     },
   });
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ message: 'Error al subir foto' }));
-    throw new Error(error.message || 'Error al subir foto');
+    if (response.status === 401) {
+      authToken = null;
+    }
+    throw new ApiError(error.message || 'Error al subir foto', response.status);
   }
 
   return response.json();

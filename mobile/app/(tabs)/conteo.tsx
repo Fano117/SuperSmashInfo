@@ -21,6 +21,7 @@ import { useApp } from '@/context/AppContext';
 import FormularioPuntos from '@/components/FormularioPuntos';
 import Avatar8Bit, { AVATARES_DISPONIBLES } from '@/components/Avatar8Bit';
 import PasswordModal from '@/components/PasswordModal';
+import { useAuthGate } from '@/hooks/useAuthGate';
 import * as api from '@/services/api';
 import { Usuario, AvatarId, RegistroSemanal, HistorialSemana } from '@/types';
 
@@ -118,6 +119,8 @@ export default function ConteoScreen() {
   });
   const [guardandoEdicion, setGuardandoEdicion] = useState(false);
   const [showPasswordModalEdicion, setShowPasswordModalEdicion] = useState(false);
+  // Autorización para mutaciones de jugadores (crear, editar, eliminar)
+  const authJugadores = useAuthGate();
 
   // Easter egg: Tetris - Long press 5 segundos
   const [showTetris, setShowTetris] = useState(false);
@@ -298,6 +301,11 @@ export default function ConteoScreen() {
       return;
     }
 
+    if (!api.hasAuthToken()) {
+      authJugadores.pedirAutorizacion(handleCrearUsuario);
+      return;
+    }
+
     setCreandoUsuario(true);
     try {
       await api.crearUsuario({
@@ -351,6 +359,11 @@ export default function ConteoScreen() {
   const handleGuardarPerfil = async () => {
     if (!usuarioEditando) return;
 
+    if (!api.hasAuthToken()) {
+      authJugadores.pedirAutorizacion(handleGuardarPerfil);
+      return;
+    }
+
     setGuardandoPerfil(true);
     try {
       // Si hay foto nueva seleccionada (URI local), subirla al servidor
@@ -386,14 +399,19 @@ export default function ConteoScreen() {
         {
           text: 'Eliminar',
           style: 'destructive',
-          onPress: async () => {
-            try {
-              await api.eliminarUsuario(usuario._id);
-              await refreshUsuarios();
-              Alert.alert('Eliminado', `${usuario.nombre} fue eliminado`);
-            } catch {
-              Alert.alert('Error', 'No se pudo eliminar el usuario');
-            }
+          onPress: () => {
+            authJugadores.pedirAutorizacion(async () => {
+              try {
+                await api.eliminarUsuario(usuario._id);
+                await refreshUsuarios();
+                Alert.alert('Eliminado', `${usuario.nombre} fue eliminado`);
+              } catch (error) {
+                Alert.alert(
+                  'Error',
+                  error instanceof Error ? error.message : 'No se pudo eliminar el usuario'
+                );
+              }
+            });
           },
         },
       ]
@@ -1368,6 +1386,14 @@ export default function ConteoScreen() {
           handleGuardarConfirmado();
         }}
         title="🔐 AUTORIZACIÓN REQUERIDA"
+      />
+
+      {/* Modal: Contraseña para gestionar jugadores (crear, editar, eliminar) */}
+      <PasswordModal
+        visible={authJugadores.visible}
+        onCancel={authJugadores.cancelar}
+        onSuccess={authJugadores.confirmar}
+        title="🔐 GESTIÓN DE JUGADORES"
       />
 
     </View>

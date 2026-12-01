@@ -6,6 +6,7 @@ import SmashButton from '@/components/SmashButton';
 import SmashCard from '@/components/SmashCard';
 import Ruleta from '@/components/Ruleta';
 import PasswordModal from '@/components/PasswordModal';
+import { useAuthGate } from '@/hooks/useAuthGate';
 import { SnakeGame, FlappyYoshi, TetrisGame, PacManGame } from '@/components/games';
 import { crearApuesta, resolverApuesta } from '@/services/api';
 import { TipoPunto } from '@/types';
@@ -28,6 +29,8 @@ export default function MinijuegoScreen() {
   const [showTetris, setShowTetris] = useState(false);
   const [showPacman, setShowPacman] = useState(false);
   const [jugadorActivo, setJugadorActivo] = useState<string | null>(null);
+  // Guardar un récord es una escritura en el servidor: exige autorización
+  const authRecords = useAuthGate();
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Estado para modal de contraseña
@@ -77,6 +80,15 @@ export default function MinijuegoScreen() {
   const handleResultadoRuleta = (resultado: string, index: number) => {
     setResultado(resultado);
     Alert.alert('🎯 RESULTADO', `Ha salido: ${resultado}`);
+  };
+
+  // Seleccionar jugador para récords (requiere autorización porque escribe en el servidor)
+  const seleccionarJugadorRecord = (id: string) => {
+    if (jugadorActivo === id) {
+      setJugadorActivo(null);
+      return;
+    }
+    authRecords.pedirAutorizacion(() => setJugadorActivo(id));
   };
 
   const handleResolverApuesta = () => {
@@ -205,7 +217,7 @@ export default function MinijuegoScreen() {
               <SmashButton
                 key={usuario._id}
                 title={usuario.nombre}
-                onPress={() => setJugadorActivo(prev => (prev === usuario._id ? null : usuario._id))}
+                onPress={() => seleccionarJugadorRecord(usuario._id)}
                 variant={jugadorActivo === usuario._id ? 'primary' : 'secondary'}
                 style={styles.jugadorChip}
               />
@@ -365,6 +377,14 @@ export default function MinijuegoScreen() {
           confirmarResolverApuesta();
         }}
         title="🔐 RESOLVER APUESTA"
+      />
+
+      {/* Modal: Contraseña para guardar récords arcade */}
+      <PasswordModal
+        visible={authRecords.visible}
+        onCancel={authRecords.cancelar}
+        onSuccess={authRecords.confirmar}
+        title="🔐 RÉCORDS ARCADE"
       />
     </ScrollView>
   );
