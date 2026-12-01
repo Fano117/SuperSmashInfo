@@ -8,7 +8,9 @@ const apuestasRoutes = require('./apuestas');
 const tablaGlobalRoutes = require('./tablaGlobal');
 const highscoresRoutes = require('./highscores');
 const dojoRifaRoutes = require('./dojoRifa');
+const authRoutes = require('./auth');
 
+router.use('/auth', authRoutes);
 router.use('/usuarios', usuariosRoutes);
 router.use('/conteo-semanal', conteoSemanalRoutes);
 router.use('/banco', bancoRoutes);

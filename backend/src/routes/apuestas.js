@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { Apuesta, Usuario } = require('../models');
+const requireAuth = require('../middleware/requireAuth');
 
 // GET /api/apuestas - Obtener todas las apuestas
 router.get('/', async (req, res) => {
@@ -30,7 +31,7 @@ router.get('/historial', async (req, res) => {
 });
 
 // POST /api/apuestas - Crear nueva apuesta
-router.post('/', async (req, res) => {
+router.post('/', requireAuth, async (req, res) => {
   try {
     const { participantes, tipoPunto, cantidad } = req.body;
 
@@ -53,7 +54,7 @@ router.post('/', async (req, res) => {
 });
 
 // POST /api/apuestas/:id/resolver - Resolver apuesta
-router.post('/:id/resolver', async (req, res) => {
+router.post('/:id/resolver', requireAuth, async (req, res) => {
   try {
     const { ganadorId } = req.body;
     const apuesta = await Apuesta.findById(req.params.id);

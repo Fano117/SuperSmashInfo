@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { Banco, Transaccion, Usuario } = require('../models');
+const requireAuth = require('../middleware/requireAuth');
 
 // GET /api/banco - Obtener total del banco
 router.get('/', async (req, res) => {
@@ -16,7 +17,7 @@ router.get('/', async (req, res) => {
 });
 
 // POST /api/banco/pago - Registrar pago (ahorro o deuda)
-router.post('/pago', async (req, res) => {
+router.post('/pago', requireAuth, async (req, res) => {
   try {
     const { usuarioId, monto, descripcion, pagoDeuda } = req.body;
 
@@ -63,7 +64,7 @@ router.post('/pago', async (req, res) => {
 });
 
 // POST /api/banco/gasto - Registrar gasto/retiro asociado a un usuario
-router.post('/gasto', async (req, res) => {
+router.post('/gasto', requireAuth, async (req, res) => {
   try {
     const { usuarioId, monto, descripcion } = req.body;
 

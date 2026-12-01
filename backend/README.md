@@ -22,7 +22,20 @@ Edita `.env` con tu configuración:
 PORT=3000
 MONGODB_URI=mongodb://localhost:27017/supersmashinfo
 NODE_ENV=development
+
+# Autenticación de operaciones sensibles (obligatorio)
+APP_PASSWORD=tu-contraseña-compartida
+AUTH_SECRET=un-secreto-largo-y-aleatorio
 ```
+
+Genera el secreto con:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+> Sin `APP_PASSWORD` y `AUTH_SECRET`, las rutas protegidas responden `503` y la app no podrá
+> guardar conteos, pagos ni apuestas.
 
 ## 🗄️ Base de Datos
 
@@ -55,6 +68,11 @@ El servidor estará disponible en `http://localhost:3000`
 ### Health Check
 - `GET /health` - Estado del servidor
 
+### Autenticación
+- `POST /api/auth/login` - Valida `APP_PASSWORD` y devuelve un token (12 h)
+
+> Las rutas marcadas con 🔒 exigen `Authorization: Bearer <token>`.
+
 ### Usuarios
 - `GET /api/usuarios` - Listar todos los usuarios
 - `GET /api/usuarios/:id` - Obtener usuario por ID
@@ -63,12 +81,15 @@ El servidor estará disponible en `http://localhost:3000`
 - `PUT /api/usuarios/:id/puntos` - Actualizar puntos del usuario
 - `DELETE /api/usuarios/:id` - Eliminar usuario
 - `GET /api/usuarios/:id/historial` - Historial del usuario
+- `POST /api/usuarios/:id/foto` - Subir foto de perfil
 
 ### Conteo Semanal
 - `GET /api/conteo-semanal` - Obtener todos los registros
 - `GET /api/conteo-semanal/ultimas-dos-semanas` - Últimas 2 semanas
-- `POST /api/conteo-semanal` - Registrar conteo individual
-- `POST /api/conteo-semanal/batch` - Registrar conteo por lotes
+- 🔒 `POST /api/conteo-semanal` - Registrar conteo individual
+- 🔒 `POST /api/conteo-semanal/batch` - Registrar conteo por lotes
+- `GET /api/conteo-semanal/historial` - Historial completo agrupado
+- 🔒 `PUT /api/conteo-semanal/:id` - Editar registro (con auditoría)
 
 ### Tabla Global
 - `GET /api/tabla-global` - Obtener tabla de clasificación
@@ -77,16 +98,30 @@ El servidor estará disponible en `http://localhost:3000`
 
 ### Banco
 - `GET /api/banco` - Obtener información del banco
-- `POST /api/banco/pago` - Registrar pago
+- 🔒 `POST /api/banco/pago` - Registrar pago o abono a deuda
+- 🔒 `POST /api/banco/gasto` - Registrar gasto (genera deuda)
 - `GET /api/banco/historial` - Historial de transacciones
 - `GET /api/banco/usuarios` - Deudas por usuario
 
 ### Apuestas
-- `GET /api/apuestas` - Listar apuestas pendientes
+- `GET /api/apuestas` - Listar apuestas
 - `GET /api/apuestas/historial` - Historial de apuestas
-- `POST /api/apuestas` - Crear nueva apuesta
-- `POST /api/apuestas/:id/resolver` - Resolver apuesta
+- 🔒 `POST /api/apuestas` - Crear nueva apuesta
+- 🔒 `POST /api/apuestas/:id/resolver` - Resolver apuesta
 - `DELETE /api/apuestas/:id` - Cancelar apuesta
+
+### Highscores
+- `GET /api/highscores` - Récord global por juego
+- `GET /api/highscores/:juego` - Top 10 del juego
+- `GET /api/highscores/:juego/global` - Récord global
+- `GET /api/highscores/:juego/usuario/:usuarioId` - Récord por usuario
+- `POST /api/highscores` - Guardar puntuación (solo si es mayor)
+
+### Rifa del Dojo
+- `GET /api/dojo-rifa` - Últimas rifas
+- `GET /api/dojo-rifa/ultima` - Última rifa
+- `POST /api/dojo-rifa` - Guardar rifa terminada
+- `DELETE /api/dojo-rifa/:id` - Eliminar rifa
 
 ## 📊 Modelos de Datos
 

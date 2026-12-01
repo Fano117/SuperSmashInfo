@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { RegistroSemanal, Usuario } = require('../models');
+const requireAuth = require('../middleware/requireAuth');
 
 // GET /api/conteo-semanal - Obtener todos los registros
 router.get('/', async (req, res) => {
@@ -32,7 +33,7 @@ router.get('/ultimas-dos-semanas', async (req, res) => {
 });
 
 // POST /api/conteo-semanal - Registrar conteo semanal
-router.post('/', async (req, res) => {
+router.post('/', requireAuth, async (req, res) => {
   try {
     const { usuarioId, semana, dojos, pendejos, mimidos, castitontos, chescos } = req.body;
 
@@ -70,7 +71,7 @@ router.post('/', async (req, res) => {
 });
 
 // POST /api/conteo-semanal/batch - Registrar conteo para multiples usuarios
-router.post('/batch', async (req, res) => {
+router.post('/batch', requireAuth, async (req, res) => {
   try {
     const { semana, registros } = req.body;
     const resultados = [];
@@ -139,7 +140,7 @@ router.get('/historial', async (req, res) => {
 });
 
 // PUT /api/conteo-semanal/:id - Editar un registro semanal
-router.put('/:id', async (req, res) => {
+router.put('/:id', requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
     const { dojos, pendejos, mimidos, castitontos, chescos } = req.body;
