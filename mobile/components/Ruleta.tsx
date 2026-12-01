@@ -268,7 +268,7 @@ export default function Ruleta({ opciones, onResultado }: RuletaProps) {
 
       <SmashButton
         title={girando ? "GIRANDO..." : (shakeEnabled ? "📳 AGITA EL CELULAR" : "🎰 GIRAR RULETA")}
-        onPress={shakeEnabled ? undefined : girar}
+        onPress={() => { if (!shakeEnabled) girar(); }}
         variant="fire"
         fullWidth
         disabled={girando || opciones.length === 0 || shakeEnabled}

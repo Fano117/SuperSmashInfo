@@ -47,6 +47,7 @@ Documentos y qué actualizar:
 | `docs/03-BASE-DE-DATOS.md` | Cambian modelos, campos, índices, validaciones o el DDL. |
 | `docs/04-INGENIERIA-INVERSA.md` | Cambia la arquitectura/flujo o se corrige un hallazgo `H-xx`. |
 | `docs/05-API.md` | Cambia un endpoint, request, response, error o código de estado. |
+| `docs/06-CAMBIOS.md` | **Siempre**: añade una entrada con qué cambió, por qué, archivos y verificación. |
 | `docs/README.md` | Cambia la estructura documental o el resumen ejecutivo. |
 
 Reglas de registro:

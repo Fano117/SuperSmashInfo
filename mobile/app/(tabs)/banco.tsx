@@ -364,7 +364,7 @@ export default function BancoScreen() {
               <YoshiEgg size={28} animated style={styles.headerEgg} />
             </TouchableOpacity>
           </View>
-          <Text style={styles.subtitle}>Yoshi's House</Text>
+          <Text style={styles.subtitle}>{"Yoshi's House"}</Text>
         </View>
       </View>
 

@@ -216,6 +216,7 @@ correspondiente en `docs/` dentro del mismo cambio:
 | Modelo, campo, índice, validación o DDL | `docs/03-BASE-DE-DATOS.md` |
 | Arquitectura, flujo o corrección de un hallazgo `H-xx` | `docs/04-INGENIERIA-INVERSA.md` |
 | Endpoint, request, response, error o estado HTTP | `docs/05-API.md` |
+| **Cualquier cambio** (obligatorio siempre) | `docs/06-CAMBIOS.md` — entrada con qué, por qué, archivos y verificación |
 | Estructura o resumen documental | `docs/README.md` |
 
 Además:
