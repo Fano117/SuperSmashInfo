@@ -7,6 +7,34 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-01 — Verificación ampliada y checklist de pruebas
+
+**Tipo:** verificación / QA
+**Motivo:** cerrar la verificación estática con una prueba real de bundling y dejar registrado lo que
+solo puede validarse en dispositivo.
+
+### Verificaciones ejecutadas
+
+| ID | Comando | Resultado |
+|----|---------|-----------|
+| A-01 | `cd mobile && npm run lint` | ✅ 0 errores, 0 warnings |
+| A-02 | `cd mobile && npx tsc --noEmit` | ✅ sin errores |
+| A-03 | `cd mobile && npx expo export --platform web` | ✅ 1108 módulos, 15 rutas exportadas |
+| A-04 | `node --check` sobre `backend/src/**/*.js` | ✅ sin errores de sintaxis |
+
+### Archivos añadidos
+
+| Archivo | Contenido |
+|---|---|
+| `PRUEBAS.md` | Checklist de 46 pruebas (A-01…A-05 ejecutadas, PR-01…PR-46 pendientes) y resumen del backlog. |
+
+### Verificación realizada
+
+El bundle web se generó completo, lo que confirma que todos los imports y rutas de `expo-router`
+resuelven correctamente tras los cambios de la entrada anterior.
+
+---
+
 ## 2026-12-01 — Limpieza de warnings y pulido de calidad
 
 **Tipo:** corrección + mejora de UX

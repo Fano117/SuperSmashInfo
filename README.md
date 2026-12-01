@@ -130,6 +130,7 @@ está en la carpeta [`docs/`](./docs/README.md):
 - [`docs/03-BASE-DE-DATOS.md`](./docs/03-BASE-DE-DATOS.md) — Diagrama ER y diccionario de datos.
 - [`docs/04-INGENIERIA-INVERSA.md`](./docs/04-INGENIERIA-INVERSA.md) — Arquitectura, flujos y deuda técnica.
 - [`docs/05-API.md`](./docs/05-API.md) — Referencia de endpoints de la API REST.
+- [`PRUEBAS.md`](./PRUEBAS.md) — Estado de las pruebas: verificadas y pendientes.
 
 ## Licencia
 

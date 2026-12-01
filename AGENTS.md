@@ -124,7 +124,8 @@ Reglas de registro:
 4. **Implementar** respetando las convenciones y sin romper el contrato de API.
 5. **Propagar** tipos (`types/index.ts`), servicio (`services/api.ts`), e índices/DDL si aplica.
 6. **Verificar**: `npm run lint`, `npx tsc --noEmit` y prueba manual del flujo. Sé honesto con lo que
-   no pudiste verificar.
+   no pudiste verificar: lo que requiera dispositivo/emulador se anota como **pendiente en
+   `PRUEBAS.md`** (marca `⬜`), no se declara como validado.
 7. **Documentar (obligatorio)**: actualizar `docs/` según la tabla anterior y registrar la
    verificación realizada.
 8. **Revisar**: busca secretos, `any`, duplicación, falta de estados y regresiones.

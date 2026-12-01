@@ -1,0 +1,182 @@
+# PRUEBAS — SuperSmashInfo (Dojo Smash)
+
+Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ejecutadas** y
+**pruebas manuales pendientes**.
+
+**Última actualización:** 2026-12-01
+**Commit de referencia:** `80e2fce`
+**Entorno de verificación:** Windows, Node.js + npm, Expo SDK 54, sin emulador ni dispositivo.
+
+---
+
+## Leyenda
+
+| Símbolo | Significado |
+|---|---|
+| ✅ | Ejecutado y en verde |
+| ❌ | Ejecutado y falla |
+| ⬜ | **Pendiente** (requiere dispositivo/emulador o backend vivo) |
+
+---
+
+## 1. Verificaciones automáticas ejecutadas
+
+| ID | Verificación | Comando | Resultado |
+|----|--------------|---------|-----------|
+| A-01 | Lint del frontend | `cd mobile && npm run lint` | ✅ 0 errores, 0 warnings |
+| A-02 | Typecheck estricto (TS) | `cd mobile && npx tsc --noEmit` | ✅ sin errores |
+| A-03 | Bundling real de Expo/Metro | `cd mobile && npx expo export --platform web` | ✅ 1108 módulos, 15 rutas exportadas |
+| A-04 | Sintaxis del backend | `node --check` sobre `backend/src/**/*.js` | ✅ sin errores |
+| A-05 | Contrato de API documentado | Revisión manual de `docs/05-API.md` vs `routes/*` | ✅ coherente |
+
+> **Limitación:** no hay tests unitarios ni de integración en el repo (backlog B-21/B-22).
+> Las verificaciones anteriores cubren compilación y tipos, **no comportamiento en ejecución**.
+
+---
+
+## 2. Pruebas manuales PENDIENTES
+
+> Para ejecutarlas necesitas: backend corriendo (`cd backend && npm run dev`) con MongoDB
+> accesible, y la app en un dispositivo/emulador (`cd mobile && npm start`).
+> Marca cada casilla al validarla.
+
+### 2.1 Conteo semanal (prioridad alta)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-01 | **Autoguardado del conteo** | Abrir Conteo → asignar +1 dojo a un jugador → cerrar la app por completo → reabrir → ir a Conteo | Se recupera el valor sin guardar en servidor | ⬜ |
+| PR-02 | **Cache por semana** | Simular cambio de semana (modificar fecha del dispositivo) y reabrir Conteo | No se cargan puntos de otra semana | ⬜ |
+| PR-03 | **Guardar lote** | Asignar puntos a 2 jugadores → Guardar → contraseña → aceptar | Registros creados, totales actualizados y cache limpia | ⬜ |
+| PR-04 | **Regla "un dojo por semana"** | Guardar dojos para un jugador → intentar guardar dojos otra vez la misma semana | Alerta que bloquea el segundo registro | ⬜ |
+| PR-05 | **Edición histórica** | Abrir historial completo → editar un registro → guardar | Totales del usuario ajustados por la diferencia y `historialModificaciones` con la entrada | ⬜ |
+| PR-06 | **Lote vacío** | Pulsar Guardar sin asignar puntos | Alerta de "sin puntos" y no se envía petición | ⬜ |
+
+### 2.2 Rifa del Dojo (prioridad alta)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-07 | **Persistencia local** | Agregar 3 cosas → cerrar la app → reabrir Dojo | Las 3 cosas siguen ahí | ⬜ |
+| PR-08 | **No sobrescribir al iniciar** | Con cosas guardadas, abrir Dojo y esperar la carga | La lista no se vacía en el primer render (bug corregido) | ⬜ |
+| PR-09 | **Girar y asignar** | Girar ruleta → elegir jugador | La cosa queda no disponible y aparece en resultados | ⬜ |
+| PR-10 | **Guardar rifa** | Pulsar "Dojo terminado" | `POST /api/dojo-rifa` 201 y "Ver última rifa" la muestra | ⬜ |
+
+### 2.3 Arcade y récords (prioridad alta — H-05)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-11 | **Selector de jugador** | Abrir pestaña Apuestas → sección ARCADE | Aparecen chips con los nombres y el texto "Elige quién juega…" | ⬜ |
+| PR-12 | **Guardar récord** | Elegir jugador → jugar Snake → perder con puntuación > 0 | `POST /api/highscores` y el récord aparece en el juego al reabrir | ⬜ |
+| PR-13 | **Récord solo sube** | Jugar y obtener menos puntos que el récord actual | No se sobrescribe el récord mayor | ⬜ |
+| PR-14 | **Desmarcar jugador** | Tocar de nuevo el chip activo | Se deselecciona y el texto vuelve al hint | ⬜ |
+
+### 2.4 Ruleta y acelerómetro (prioridad media)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-15 | **Giro por botón** | Pulsar "GIRAR RULETA" | Gira y selecciona un resultado | ⬜ |
+| PR-16 | **Modo agitado** | Activar el switch de shake → agitar el teléfono ≥ 3 veces | La ruleta gira al dejar de agitar | ⬜ |
+| PR-17 | **Sin re-suscripción** | Con shake activo, interactuar con la pantalla y volver a agitar | Sigue funcionando (no se rompe por re-render) | ⬜ |
+
+### 2.5 Banco y deudas (prioridad alta)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-18 | **Pago de ahorro** | Banco → monto 100 → pago (sin deuda) | Banco +100 y transacción tipo `pago` | ⬜ |
+| PR-19 | **Pago de deuda** | Jugador con deuda 150 → abonar 100 | Deuda 50 y banco +100 | ⬜ |
+| PR-20 | **Deuda no negativa** | Abonar más que la deuda | Deuda queda en 0 (nunca negativa) | ⬜ |
+| PR-21 | **Gasto simple** | Gasto de 50 con saldo suficiente | Banco −50 y deuda del jugador +50 | ⬜ |
+| PR-22 | **Gasto con saldo insuficiente** | Gasto mayor al total del banco | Error 400 y sin cambios | ⬜ |
+| PR-23 | **Gasto dividido** | Gasto con 2 jugadores seleccionados | El monto se divide entre ambos y cada deuda sube su parte | ⬜ |
+
+### 2.6 Apuestas (prioridad media)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-24 | **Crear apuesta** | 2+ participantes, tipo, cantidad → contraseña | Apuesta creada en estado `pendiente` | ⬜ |
+| PR-25 | **Resolver apuesta** | Elegir ganador | Ganador +`cantidad × nºPerdedores`; perdedores −`cantidad` | ⬜ |
+| PR-26 | **Ganador no participante** | Forzar ganador fuera de la lista | Error 400 y apuesta sigue `pendiente` | ⬜ |
+| PR-27 | **Cancelar** | Cancelar una apuesta pendiente | Estado `cancelada`; una resuelta no se puede cancelar | ⬜ |
+
+### 2.7 Usuarios y perfil (prioridad media)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-28 | **Crear jugador** | Nombre nuevo → crear | Aparece en Conteo y en Tabla | ⬜ |
+| PR-29 | **Nombre duplicado** | Crear con nombre existente | Error 400 con mensaje | ⬜ |
+| PR-30 | **Subir foto** | Elegir foto < 5 MB | Se guarda y se muestra en la app | ⬜ |
+| PR-31 | **Rechazo de archivo inválido** | Subir PDF o > 5 MB | Rechazado por el servidor | ⬜ |
+| PR-32 | **Eliminar foto** | Quitar foto | Vuelve al avatar 8-bit | ⬜ |
+| PR-33 | **Eliminar jugador** | Confirmar eliminación | Desaparece de las listas | ⬜ |
+
+### 2.8 Tabla global y exportación (prioridad media)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-34 | **Ranking** | Abrir Tabla global | Orden por total desc con medallas 🥇🥈🥉 | ⬜ |
+| PR-35 | **Cálculo del total** | Verificar manualmente un jugador | `dojos − pendejos − mimidos − castitontos` (chescos no cuentan) | ⬜ |
+| PR-36 | **Exportar Excel** | `GET /api/tabla-global/exportar` | Descarga `SMASH_2025.xlsx` con las columnas correctas | ⬜ |
+
+### 2.9 Sistema y conectividad (prioridad media)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-37 | **Despertar servidor** | Abrir la app con backend dormido (Render free) | Pantalla de espera y reintentos; entra al despertar | ⬜ |
+| PR-38 | **Health check** | `GET /health` | `200 { status: "OK", timestamp }` | ⬜ |
+| PR-39 | **Estados de error** | Backend caído → abrir pantallas | Mensajes de error y opción de reintento (no pantalla muerta) | ⬜ |
+
+### 2.10 Easter eggs (prioridad baja)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-40 | **Tetris** | Long-press 5 s en la tubería de Conteo | Abre Tetris | ⬜ |
+| PR-41 | **Snake** | Long-press 3 s en los dados de Apuestas | Abre Snake | ⬜ |
+| PR-42 | **Flappy** | Long-press 2 s en los huevos del Banco | Abre Flappy Yoshi | ⬜ |
+| PR-43 | **PacMan** | Tocar trofeos alternando oro/plata | Abre PacMan | ⬜ |
+
+### 2.11 Multiplataforma (prioridad media)
+
+| ID | Prueba | Pasos | Resultado esperado | Estado |
+|----|--------|-------|--------------------|--------|
+| PR-44 | **Web** | `npm run web` | Navegación y pantallas funcionan | ⬜ |
+| PR-45 | **Android** | `npm run android` | App nativa operativa | ⬜ |
+| PR-46 | **iOS** | `npm run ios` (macOS) | App nativa operativa | ⬜ |
+
+---
+
+## 3. Pendientes de implementación (backlog)
+
+Estos **no son pruebas**: son cambios/mejoras aún no implementados. Detalle y criterios de aceptación
+en [`docs/02-REQUISITOS.md`](./docs/02-REQUISITOS.md).
+
+| ID | Tema | Prioridad |
+|----|------|-----------|
+| B-01 | Mover la autenticación al backend (la contraseña `StAnBanco2026` está en el bundle) | 🔴 P0 |
+| B-02 | Autorización/roles en operaciones sensibles | 🔴 P0 |
+| B-03 | Corregir el filtro de "últimas dos semanas" (H-04) | 🔴 P0 |
+| B-04 | Validar saldo en apuestas (H-07) | 🔴 P0 |
+| B-05 | Cascada/soft-delete al eliminar usuario (H-15) | 🔴 P0 |
+| B-06 | Persistir fotos fuera del disco efímero (H-16) | 🔴 P0 |
+| B-08 | Operaciones atómicas con `$inc`/transacciones (H-06) | 🟠 P1 |
+| B-09 | Unificar el cálculo de `total` (H-12) | 🟠 P1 |
+| B-10 | Validación de entrada con `express-validator` (H-09) | 🟠 P1 |
+| B-11 | Manejo centralizado de errores (H-08) | 🟠 P1 |
+| B-12 | Validar `avatar` contra catálogo (H-19) | 🟠 P1 |
+| B-13 | Semana ISO correcta (H-10) | 🟠 P1 |
+| B-14…B-20 | Paginación, edición de apuestas, reportes, toasts, rifa en backend, panel web | 🟡 P2 |
+| B-21, B-22 | Tests unitarios y de integración | 🟢 P3 |
+| B-23…B-28 | CI/CD, Docker, TypeScript en backend, helmet/rate-limit, logs, OpenAPI | 🟢 P3 |
+
+---
+
+## 4. Cómo registrar una prueba ejecutada
+
+Cuando completes una prueba manual:
+
+1. Cambia su estado de `⬜` a `✅` (o `❌` si falla).
+2. Añade la fecha y el dispositivo/navegador usado.
+3. Si falla, describe el paso exacto y el resultado obtenido.
+4. Añade una entrada en [`docs/06-CAMBIOS.md`](./docs/06-CAMBIOS.md) si el fallo genera un cambio.
+
+---
+
+_Fin del documento de pruebas._

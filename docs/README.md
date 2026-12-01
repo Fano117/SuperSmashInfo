@@ -16,6 +16,13 @@ Este paquete documental es la base para **mantener, corregir y evolucionar** la 
 | 5 | [05 — API REST](./05-API.md) | Referencia completa de endpoints (método, ruta, request, response, errores). |
 | 6 | [06 — Registro de cambios](./06-CAMBIOS.md) | Bitácora de cada cambio verificado: qué, por qué, dónde y cómo se verificó. |
 
+## Documentos relacionados (raíz del repo)
+
+| Documento | Contenido |
+|---|---|
+| [`PRUEBAS.md`](../PRUEBAS.md) | Estado de las pruebas: verificaciones automáticas ejecutadas y checklist de pruebas manuales pendientes (PR-01…PR-46). |
+| [`AGENTS.md`](../AGENTS.md) | Reglas permanentes del proyecto para todos los agentes. |
+
 ## Resumen ejecutivo
 
 - **Producto:** aplicación de gestión de puntos de un grupo de amigos ("Dojo Smash") con temática
