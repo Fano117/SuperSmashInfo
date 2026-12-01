@@ -25,6 +25,19 @@ Operaciones que **requieren** `Authorization: Bearer <token>`:
 | `POST` | `/api/banco/gasto` |
 | `POST` | `/api/apuestas` |
 | `POST` | `/api/apuestas/:id/resolver` |
+| `POST` | `/api/usuarios` |
+| `PUT` | `/api/usuarios/:id` |
+| `PUT` | `/api/usuarios/:id/puntos` |
+| `DELETE` | `/api/usuarios/:id` |
+| `POST` | `/api/usuarios/:id/foto` |
+| `DELETE` | `/api/usuarios/:id/foto` |
+| `POST` | `/api/dojo-rifa` |
+| `DELETE` | `/api/dojo-rifa/:id` |
+| `POST` | `/api/highscores` |
+| `DELETE` | `/api/apuestas/:id` |
+
+Las lecturas (`GET`) siguen siendo públicas. Esta tabla es la **fuente de verdad** de las rutas
+protegidas; las secciones de cada endpoint no repiten el candado.
 
 El token se obtiene con `POST /api/auth/login` y caduca a las **12 horas**. El cliente lo guarda solo
 en memoria: al reiniciar la app se vuelve a pedir la contraseña.

@@ -100,10 +100,10 @@ Arquitectura **cliente–servidor** en dos capas:
 | **Sistema (API)** | Backend. | Valida, persiste, calcula saldos y devuelve JSON. |
 | **Sistema (cliente)** | App. | Calcula `total`, semana, cachea y valida reglas antes de llamar a la API. |
 
-> **Observación:** no existen cuentas ni roles por jugador. La autorización de operaciones sensibles
-> es una **contraseña compartida validada en el servidor** (`APP_PASSWORD`) que emite un token firmado
-> de 12 h (`POST /api/auth/login`). Las lecturas y algunas mutaciones (usuarios, rifas, highscores)
-> siguen sin autenticación (ver `04`, H-01/H-02 y B-02).
+> **Observación:** no existen cuentas ni roles por jugador. La autorización de **todas** las
+> mutaciones es una **contraseña compartida validada en el servidor** (`APP_PASSWORD`) que emite un
+> token firmado de 12 h (`POST /api/auth/login`). Las lecturas `GET` siguen siendo públicas.
+> Ver `04`, H-01/H-02 (resueltos) y `05-API.md`.
 
 ### 2.4 Entorno operativo
 - **Backend:** Node.js ≥ 18, Express 4, Mongoose 8, MongoDB. Desplegado típicamente en Render
@@ -366,8 +366,9 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   _Aceptación:_ tras reiniciar la app se vuelve a pedir la contraseña; un token caducado produce `401`.
 
 - **RF-AUT-03 — Protección de mutaciones sensibles.**
-  Conteo semanal, banco y apuestas exigen `Authorization: Bearer <token>`.
-  _Aceptación:_ sin token válido responden `401` y no modifican datos.
+  Todas las mutaciones (`conteo`, banco, apuestas, usuarios, fotos, rifa del Dojo y highscores)
+  exigen `Authorization: Bearer <token>`.
+  _Aceptación:_ sin token válido responden `401` y no modifican datos; solo los `GET` son públicos.
 
 - **RF-AUT-04 — Límite de intentos.**
   El servidor limita a 5 fallos por IP cada 15 minutos.

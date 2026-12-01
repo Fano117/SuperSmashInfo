@@ -7,6 +7,64 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-01 — B-02: autorización en todas las mutaciones (H-02 resuelto)
+
+**Tipo:** seguridad
+**Motivo:** tras B-01, quedaban `POST/PUT/DELETE` abiertos en `usuarios`, `dojo-rifa`, `highscores`
+y `DELETE /api/apuestas/:id`. Cualquiera con la URL podía crear, editar o **borrar jugadores**, subir
+fotos, inyectar récords o guardar rifas sin credenciales.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `backend/src/routes/usuarios.js` | `requireAuth` en `POST /`, `PUT /:id`, `PUT /:id/puntos`, `DELETE /:id`, `POST /:id/foto`, `DELETE /:id/foto`. |
+| `backend/src/routes/dojoRifa.js` | `requireAuth` en `POST /` y `DELETE /:id`. |
+| `backend/src/routes/highscores.js` | `requireAuth` en `POST /`. |
+| `backend/src/routes/apuestas.js` | `requireAuth` en `DELETE /:id` (cancelar). |
+| `mobile/hooks/useAuthGate.ts` | **Nuevo.** Hook que ejecuta la acción si ya hay token o pide la contraseña y la ejecuta al confirmar. |
+| `mobile/app/(tabs)/conteo.tsx` | Crear jugador, guardar perfil/foto y eliminar jugador piden autorización; error real del servidor al eliminar. |
+| `mobile/app/(tabs)/dojo.tsx` | Guardar la rifa en el servidor pide autorización. |
+| `mobile/app/(tabs)/minijuego.tsx` | Elegir jugador para récords arcade pide autorización (escribe en `highscores`). |
+| `mobile/services/api.ts` | `authHeaders()` reutilizable; la subida de foto envía `Authorization` y devuelve `ApiError` con `status`. |
+
+### Comportamiento
+
+- **Todas** las mutaciones (`POST`/`PUT`/`DELETE`) exigen `Authorization: Bearer <token>`.
+- Solo las lecturas `GET` (tablas, historiales, récords, rifas) son públicas.
+- En la app, el primer flujo sensible de la sesión pide la contraseña; después reutiliza el token
+  en memoria (12 h) sin volver a preguntar.
+- Los juegos arcade abiertos por easter egg (sin jugador seleccionado) no escriben nada, así que no
+  piden contraseña.
+
+### Verificación realizada
+
+```text
+node --check backend/src/**/*.js                              → OK
+npm start + GET /health                                       → 200 (MongoDB conectado)
+POST /api/auth/login                                          → 200 + token
+
+sin token → 401:
+  POST /api/usuarios
+  PUT  /api/usuarios/:id
+  DELETE /api/usuarios/:id
+  POST /api/dojo-rifa
+  DELETE /api/dojo-rifa/:id
+  POST /api/highscores
+
+con token → llega al handler (no 401):
+  DELETE /api/usuarios/:id        → 404 (id inexistente)
+  POST   /api/dojo-rifa (vacío)   → 400 (validación)
+  POST   /api/highscores (vacío)  → 400 (validación)
+
+GET /api/usuarios                                             → 200 (lectura pública)
+
+npx tsc --noEmit                                              → 0 errores
+npm run lint                                                  → 0 errores, 0 warnings
+```
+
+---
+
 ## 2026-12-01 — B-01: autenticación movida al backend (H-01 resuelto)
 
 **Tipo:** seguridad

@@ -6,7 +6,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 **Última actualización:** 2026-12-01
 **Commit de referencia:** rama `main` (ver `git log`)
 **Entorno de verificación:** Windows, Node.js + npm, Expo SDK 54, sin emulador ni dispositivo.
-**Total:** 52 pruebas manuales (PR-01…PR-52) + 7 verificaciones automáticas (A-01…A-07).
+**Total:** 58 pruebas manuales (PR-01…PR-58) + 8 verificaciones automáticas (A-01…A-08).
 
 ---
 
@@ -31,6 +31,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | A-05 | Contrato de API documentado | Revisión manual de `docs/05-API.md` vs `routes/*` | ✅ coherente |
 | A-06 | **Autenticación (unit/integración)** | Express + `fetch` sobre `/auth/login` y ruta protegida de prueba | ✅ 401/200/429 correctos, token manipulado rechazado |
 | A-07 | **Backend en vivo** | `npm start` + `GET /health` + login real + mutaciones sin token | ✅ Mongo conectado; login 200; `/banco/pago`, `/conteo-semanal/batch` y `/apuestas` → 401 |
+| A-08 | **Mutaciones restantes (B-02)** | Backend en vivo: `POST/PUT/DELETE` de usuarios, dojo-rifa, highscores y cancelar apuesta | ✅ sin token → 401; con token → 404/400 de validación (no 401); `GET` sigue en 200 |
 
 > **Limitación:** no hay tests unitarios ni de integración en el repo (backlog B-21/B-22).
 > Las verificaciones anteriores cubren compilación y tipos, **no comportamiento en ejecución**.
@@ -54,6 +55,12 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | PR-50 | **Límite de intentos** | Fallar 5 veces seguidas | El siguiente intento avisa de espera (HTTP 429) | ⬜ |
 | PR-51 | **Servidor sin configurar** | Arrancar el backend sin `APP_PASSWORD`/`AUTH_SECRET` | El modal avisa de configuración y la API responde 503 | ⬜ |
 | PR-52 | **Resolver apuesta pide contraseña** | Elegir ganador y confirmar | Se abre el modal de autorización antes de mover puntos | ⬜ |
+| PR-53 | **Crear jugador pide contraseña** | Conteo → Jugadores → Agregar jugador → Crear | Se abre el modal; tras autenticarse, el jugador se crea | ⬜ |
+| PR-54 | **Eliminar jugador pide contraseña** | Jugadores → Eliminar → confirmar | Se abre el modal; sin contraseña no se borra nada | ⬜ |
+| PR-55 | **Editar perfil pide contraseña** | Jugadores → Editar → Guardar | Se abre el modal antes de subir foto o cambiar avatar | ⬜ |
+| PR-56 | **Guardar rifa pide contraseña** | Dojo → Dojo terminado | Se abre el modal antes de enviar la rifa | ⬜ |
+| PR-57 | **Récord arcade pide contraseña** | Apuestas → Arcade → elegir jugador | Se abre el modal una vez; después el récord se guarda al terminar el juego | ⬜ |
+| PR-58 | **Reutilización del token** | Autenticarse en Conteo y luego guardar una rifa | La segunda acción **no** vuelve a pedir la contraseña | ⬜ |
 
 ### 2.1 Conteo semanal (prioridad alta)
 
@@ -164,7 +171,7 @@ en [`docs/02-REQUISITOS.md`](./docs/02-REQUISITOS.md).
 | ID | Tema | Prioridad |
 |----|------|-----------|
 | B-01 | ~~Mover la autenticación al backend~~ ✅ **Hecho 2026-12-01** | 🔴 P0 |
-| B-02 | Autorización/roles en operaciones sensibles (usuarios, rifas, highscores siguen abiertos) | 🔴 P0 |
+| B-02 | ~~Autorización/roles en operaciones sensibles~~ ✅ **Hecho 2026-12-01** | 🔴 P0 |
 | B-03 | Corregir el filtro de "últimas dos semanas" (H-04) | 🔴 P0 |
 | B-04 | Validar saldo en apuestas (H-07) | 🔴 P0 |
 | B-05 | Cascada/soft-delete al eliminar usuario (H-15) | 🔴 P0 |

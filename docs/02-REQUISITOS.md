@@ -70,7 +70,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | ID | Categoría | Enunciado | Verificación |
 |----|-----------|-----------|--------------|
 | RNF-01 | Rendimiento | Carga < 2 s con servidor despierto. | Prueba manual / Lighthouse web. |
-| RNF-02 | Seguridad | Operaciones sensibles requieren auth. | **Cumple** (2026-12-01): contraseña en servidor + token firmado (H-01 resuelto). |
+| RNF-02 | Seguridad | Todas las mutaciones exigen auth. | **Cumple** (2026-12-01): contraseña en servidor + token firmado en cada `POST/PUT/DELETE` (H-01 y H-02 resueltos). |
 | RNF-03 | Seguridad | Upload limitado a imágenes ≤ 5 MB. | `multer` fileFilter/limits. |
 | RNF-04 | Integridad | Deuda nunca negativa tras abono. | Cláusula `$set:0` en pago. |
 | RNF-05 | Trazabilidad | Editar registro deja auditoría. | `historialModificaciones`. |
@@ -126,7 +126,7 @@ Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
 | ID | Tarea | Criterio de aceptación | Archivos |
 |----|-------|------------------------|----------|
 | B-01 | ~~**Mover autenticación al backend.**~~ **Hecho (2026-12-01):** `POST /api/auth/login` valida `APP_PASSWORD`, emite token HMAC firmado (12 h) y las mutaciones sensibles exigen `Authorization: Bearer`. La contraseña ya no está en el bundle. | Sin token válido, `POST/PUT` sensibles responden 401. La contraseña no aparece en el código cliente. | `backend/src/routes/auth.js`, `backend/src/middleware/requireAuth.js`, `mobile/components/PasswordModal.tsx`, `mobile/services/api.ts` |
-| B-02 | **Validar propiedad/roles** en operaciones sensibles (pagos, gastos, edición histórica, apuestas). | Solo usuarios autorizados pueden ejecutar. | Nuevo middleware `auth`. |
+| B-02 | ~~**Validar propiedad/roles** en operaciones sensibles (pagos, gastos, edición histórica, apuestas).~~ **Hecho (2026-12-01):** todas las mutaciones exigen token; en la app los flujos sensibles piden la contraseña una sola vez por sesión (`useAuthGate`). | Sin token, `POST/PUT/DELETE` responden 401. Solo `GET` es público. | `backend/src/middleware/requireAuth.js`, `mobile/hooks/useAuthGate.ts` |
 | B-03 | **Corregir filtro de semanas (H-04).** Añadir `fechaInicio` (Date) a `RegistroSemanal` o comparar por string correctamente. | `GET /conteo-semanal/ultimas-dos-semanas` devuelve registros reales de las últimas 2 semanas. | `backend/src/models/RegistroSemanal.js`, `conteoSemanal.js`, `tablaGlobal.js` |
 | B-04 | **Validar saldo en apuestas.** No permitir que un perdedor quede negativo (o definir política). | Resolver con saldo insuficiente → 400 o recorte controlado. | `backend/src/routes/apuestas.js` |
 | B-05 | **Cascada/soft-delete al eliminar usuario.** Resolver registros, transacciones, highscores y apuestas huérfanas. | Borrar usuario no deja referencias colgantes. | `backend/src/routes/usuarios.js` |
