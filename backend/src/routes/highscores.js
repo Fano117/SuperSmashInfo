@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { Highscore, Usuario } = require('../models');
+const requireAuth = require('../middleware/requireAuth');
 
 // IMPORTANTE: Las rutas más específicas deben ir primero
 
@@ -63,7 +64,7 @@ router.get('/:juego', async (req, res) => {
 });
 
 // Guardar o actualizar highscore
-router.post('/', async (req, res) => {
+router.post('/', requireAuth, async (req, res) => {
   try {
     const { juego, usuarioId, puntuacion } = req.body;
 

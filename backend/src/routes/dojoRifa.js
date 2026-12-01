@@ -1,9 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const { DojoRifa } = require('../models');
+const requireAuth = require('../middleware/requireAuth');
 
 // POST /api/dojo-rifa - Guardar una rifa terminada
-router.post('/', async (req, res) => {
+router.post('/', requireAuth, async (req, res) => {
   try {
     const { nombre, resultados } = req.body;
 
@@ -62,7 +63,7 @@ router.get('/', async (req, res) => {
 });
 
 // DELETE /api/dojo-rifa/:id - Eliminar una rifa
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
     await DojoRifa.findByIdAndDelete(id);

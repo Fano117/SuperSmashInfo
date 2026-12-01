@@ -4,6 +4,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const { Usuario, RegistroSemanal } = require('../models');
+const requireAuth = require('../middleware/requireAuth');
 
 // Configurar almacenamiento de multer para fotos de perfil
 const storage = multer.diskStorage({
@@ -61,7 +62,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/usuarios - Crear nuevo usuario
-router.post('/', async (req, res) => {
+router.post('/', requireAuth, async (req, res) => {
   try {
     const usuario = new Usuario(req.body);
     const nuevoUsuario = await usuario.save();
@@ -72,7 +73,7 @@ router.post('/', async (req, res) => {
 });
 
 // PUT /api/usuarios/:id - Actualizar usuario
-router.put('/:id', async (req, res) => {
+router.put('/:id', requireAuth, async (req, res) => {
   try {
     const usuario = await Usuario.findByIdAndUpdate(
       req.params.id,
@@ -89,7 +90,7 @@ router.put('/:id', async (req, res) => {
 });
 
 // PUT /api/usuarios/:id/puntos - Actualizar puntos de usuario
-router.put('/:id/puntos', async (req, res) => {
+router.put('/:id/puntos', requireAuth, async (req, res) => {
   try {
     const { dojos, pendejos, mimidos, castitontos, chescos } = req.body;
     const usuario = await Usuario.findById(req.params.id);
@@ -112,7 +113,7 @@ router.put('/:id/puntos', async (req, res) => {
 });
 
 // DELETE /api/usuarios/:id - Eliminar usuario
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAuth, async (req, res) => {
   try {
     const usuario = await Usuario.findByIdAndDelete(req.params.id);
     if (!usuario) {
@@ -137,7 +138,7 @@ router.get('/:id/historial', async (req, res) => {
 });
 
 // POST /api/usuarios/:id/foto - Subir foto de perfil
-router.post('/:id/foto', upload.single('foto'), async (req, res) => {
+router.post('/:id/foto', requireAuth, upload.single('foto'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ message: 'No se envió ninguna foto' });
@@ -178,7 +179,7 @@ router.post('/:id/foto', upload.single('foto'), async (req, res) => {
 });
 
 // DELETE /api/usuarios/:id/foto - Eliminar foto de perfil
-router.delete('/:id/foto', async (req, res) => {
+router.delete('/:id/foto', requireAuth, async (req, res) => {
   try {
     const usuario = await Usuario.findById(req.params.id);
     if (!usuario) {

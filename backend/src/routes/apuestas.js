@@ -110,7 +110,7 @@ router.post('/:id/resolver', requireAuth, async (req, res) => {
 });
 
 // DELETE /api/apuestas/:id - Cancelar apuesta
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAuth, async (req, res) => {
   try {
     const apuesta = await Apuesta.findById(req.params.id);
 
