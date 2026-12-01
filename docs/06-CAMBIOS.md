@@ -7,6 +7,43 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-01 — Endurecer `.gitignore` y limpiar secretos del repositorio
+
+**Tipo:** seguridad / higiene de repositorio
+**Motivo:** durante la configuración de Render se expusieron en una captura la contraseña de MongoDB
+Atlas, `APP_PASSWORD` y `AUTH_SECRET`. Aunque esos valores viven en variables de entorno (no en el
+código), conviene (1) blindar los patrones de `.gitignore` y (2) dejar de imprimir contraseñas en la
+documentación versionada.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `.gitignore` | Patrones `*.env` / `.env.*` con excepción explícita de `*.env.example`. |
+| `mobile/.gitignore` | Mismos patrones (antes solo ignoraba `.env*.local`; dependía del `.gitignore` raíz). |
+| `.opencode/agents/arquitecto-supersmash.md` | Regla de seguridad actualizada: sin contraseñas en el repo, `.env` fuera de git y rotación de secretos filtrados. |
+| `docs/06-CAMBIOS.md` | Eliminada la contraseña literal de la entrada de B-01 (queda descrita sin el valor). |
+
+### Comportamiento
+
+- `git check-ignore` sigue ignorando `backend/.env` y `mobile/.env`; los `*.env.example` siguen
+  versionados.
+- Ningún archivo rastreado contiene ya contraseñas o claves reales.
+
+### Verificación realizada
+
+```text
+git grep de los secretos filtrados (password Atlas, APP_PASSWORD, AUTH_SECRET) → 0 coincidencias
+git ls-files | Select-String "\.env"                   → solo *.env.example
+git check-ignore -v backend/.env mobile/.env           → ignorados
+```
+
+> **Acción manual pendiente (no verificable desde el repo):** rotar en Atlas la contraseña del
+> usuario de MongoDB y regenerar `AUTH_SECRET` en Render, tal como se recomendó. No hay forma de
+> comprobar la rotación desde aquí.
+
+---
+
 ## 2026-12-01 — Ruleta offline en la pantalla de carga
 
 **Tipo:** UX/UI
@@ -110,9 +147,9 @@ npm run lint                                                  → 0 errores, 0 w
 ## 2026-12-01 — B-01: autenticación movida al backend (H-01 resuelto)
 
 **Tipo:** seguridad
-**Motivo:** la contraseña `StAnBanco2026` estaba **hardcodeada** en el bundle de la app
-(`mobile/components/PasswordModal.tsx`), por lo que cualquiera podía extraerla. La validación ocurría
-solo en el cliente y la API aceptaba cualquier mutación sin credenciales.
+**Motivo:** la contraseña compartida estaba **hardcodeada** en el bundle de la app
+(`mobile/components/PasswordModal.tsx`), por lo que cualquiera podía extraerla del APK/web. La
+validación ocurría solo en el cliente y la API aceptaba cualquier mutación sin credenciales.
 
 ### Cambios
 

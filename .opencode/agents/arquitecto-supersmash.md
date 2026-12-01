@@ -148,11 +148,14 @@ Luego inspecciona solo los archivos que el cambio toca. Si la documentación con
 
 Aplica **siempre** y mejora lo existente cuando toques código cercano:
 
-- **Nunca hardcodees contraseñas/claves.** El proyecto hoy tiene `StAnBanco2026` en
-  `components/PasswordModal.tsx` (H-01): si tocas auth, **muévela al backend** (endpoint de
-  verificación o JWT) y no la expongas en el bundle.
-- La API **no tiene autenticación** (H-02). Al implementar operaciones sensibles, propón/implementa
-  auth y autorización; no confíes en la validación del cliente.
+- **Nunca hardcodees contraseñas/claves.** Toda credencial vive en variables de entorno del backend
+  (`APP_PASSWORD`, `AUTH_SECRET`) y **jamás** en el bundle ni en el repositorio. Si tocas auth,
+  mantén el patrón actual: validación en servidor + token firmado en memoria.
+- **Los `.env` no se commitean.** Solo se versionan `*.env.example` con valores ficticios. Si una
+  captura o un log expone un secreto, considéralo comprometido y rótalo (ver
+  `docs/06-CAMBIOS.md`).
+- La API exige `requireAuth` en **todas** las mutaciones (H-02 resuelto). No confíes en la
+  validación del cliente: cualquier `POST/PUT/DELETE` nuevo debe llevar el middleware.
 - **Valida y sanea** toda entrada del servidor (tipos, rangos, ObjectId válidos, enums).
 - **Subida de archivos**: mantén restricción de MIME/extensión y tamaño (≤ 5 MB); no confíes en el
   nombre del archivo; guarda con nombre generado.
