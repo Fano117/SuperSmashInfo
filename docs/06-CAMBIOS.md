@@ -7,6 +7,46 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-01 — Limpieza de warnings y pulido de calidad
+
+**Tipo:** corrección + mejora de UX
+**Motivo:** `npm run lint` quedaba en 15 warnings que ocultaban problemas reales (autoguardado roto,
+récords que nunca se guardaban, animaciones sin limpieza). Se buscó dejar el diagnóstico limpio y
+cerrar deuda técnica funcional.
+
+### Cambios
+
+| Archivo | Qué cambió | Por qué |
+|---|---|---|
+| `mobile/app/(tabs)/conteo.tsx` | Eliminado import y estado sin uso. Añadido `useEffect` que llama a `guardarDatosLocal` al cambiar los puntos. `catch (error)` → `catch`. | El **autoguardado del conteo estaba roto**: la función existía pero nunca se invocaba, así que cerrar la app perdía los puntos en curso. |
+| `mobile/app/(tabs)/dojo.tsx` | Persistencia movida al `useEffect`; se elimina la función duplicada. Se añade `datosCargados` (ref) para no sobrescribir con `[]` antes de leer `AsyncStorage`. | Evita perder la rifa guardada en el primer render (condición de carrera lectura/escritura). |
+| `mobile/app/(tabs)/index.tsx` | Eliminado `Dimensions`/`width` sin uso. Las animaciones se guardan en variables y se detienen en el `cleanup`. | Evita fugas de animaciones al desmontar la pantalla. |
+| `mobile/app/(tabs)/minijuego.tsx` | Nuevo selector **"JUGADOR PARA RÉCORDS"** que asigna `jugadorActivo`. | **Cierra H-05 / B-07**: antes `usuarioId` siempre era `undefined` y los highscores nunca se guardaban. |
+| `mobile/app/(tabs)/tabla.tsx` | Se deja de destructurar `usuarios` (no se usaba). `catch (error)` → `catch`. | Limpieza. |
+| `mobile/components/FormularioPuntos.tsx` | `valoresIniciales` se desestructura y el efecto depende de sus campos; default `VALORES_CERO` estable. | Cumple `react-hooks/exhaustive-deps` sin re-ejecutar el efecto por identidad del objeto. |
+| `mobile/components/PointInput.tsx` | Eliminado `CategoryIcons` del import. | No se usaba. |
+| `mobile/components/Ruleta.tsx` | `girarConIntensidad` envuelto en `useCallback` y expuesto vía ref al listener del acelerómetro. | Cumple `exhaustive-deps` **sin** re-suscribir el acelerómetro en cada render. |
+
+### Impacto en comportamiento
+
+- **Conteo semanal:** ahora sí persiste el avance en `AsyncStorage` (RF-CON-01).
+- **Rifa del Dojo:** la carga inicial ya no puede borrar la lista guardada (RN-08).
+- **Arcade:** los récords se guardan cuando se elige jugador (RF-HSC-03 / H-05).
+- **Ruleta:** misma mecánica de agitado, con menos re-suscripciones.
+- **Inicio:** las animaciones se detienen al salir de la pantalla.
+
+### Verificación realizada
+
+```text
+cd mobile && npm run lint    →  LINT_EXIT=0 (0 errors, 0 warnings)
+cd mobile && npx tsc --noEmit →  TSC_EXIT=0
+```
+
+> No se ejecutó la app en dispositivo/emulador en esta sesión: la verificación fue estática
+> (lint + typecheck). Los flujos de conteo, rifa y arcade quedan pendientes de prueba manual.
+
+---
+
 ## 2026-12-01 — Corrección de errores de lint y typecheck
 
 **Tipo:** corrección (calidad de código)

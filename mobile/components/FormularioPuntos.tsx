@@ -61,11 +61,13 @@ const categorias: { key: TipoPunto; label: string; icon: string; color: string }
   { key: 'chescos', label: 'Chescos', icon: CategoryIcons.chescos, color: SmashColors.chescos },
 ];
 
+const VALORES_CERO = { dojos: 0, pendejos: 0, mimidos: 0, castitontos: 0, chescos: 0 };
+
 export default function FormularioPuntos({
   nombreUsuario,
   avatar,
   fotoUrl,
-  valoresIniciales = { dojos: 0, pendejos: 0, mimidos: 0, castitontos: 0, chescos: 0 },
+  valoresIniciales = VALORES_CERO,
   onChange,
   theme = 'mario',
 }: FormularioPuntosProps) {
@@ -74,9 +76,11 @@ export default function FormularioPuntos({
   const [valorTemporal, setValorTemporal] = useState('');
   const colors = themeColors[theme];
 
+  const { dojos, pendejos, mimidos, castitontos, chescos } = valoresIniciales;
+
   useEffect(() => {
-    setPuntos(valoresIniciales);
-  }, [valoresIniciales.dojos, valoresIniciales.pendejos, valoresIniciales.mimidos, valoresIniciales.castitontos, valoresIniciales.chescos]);
+    setPuntos({ dojos, pendejos, mimidos, castitontos, chescos });
+  }, [dojos, pendejos, mimidos, castitontos, chescos]);
 
   const handleChange = (key: TipoPunto, delta: number) => {
     const nuevoValor = Math.max(0, Math.round((puntos[key] + delta) * 100) / 100);

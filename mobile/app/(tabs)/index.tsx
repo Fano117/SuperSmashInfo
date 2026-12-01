@@ -6,13 +6,10 @@ import {
   TouchableOpacity,
   ScrollView,
   Animated,
-  Dimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApp } from '@/context/AppContext';
 import { SmashColors } from '@/constants/theme';
-
-const { width } = Dimensions.get('window');
 
 // Referencias a personajes por pantalla
 const characterEmojis = {
@@ -33,7 +30,7 @@ export default function HomeScreen() {
 
   useEffect(() => {
     // Animacion del titulo
-    Animated.loop(
+    const titleLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(titleAnim, {
           toValue: 1,
@@ -46,10 +43,10 @@ export default function HomeScreen() {
           useNativeDriver: true,
         }),
       ])
-    ).start();
+    );
 
     // Animacion del brillo
-    Animated.loop(
+    const glowLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(logoGlow, {
           toValue: 1,
@@ -62,17 +59,27 @@ export default function HomeScreen() {
           useNativeDriver: true,
         }),
       ])
-    ).start();
+    );
 
     // Animacion de estrellas
-    Animated.loop(
+    const starLoop = Animated.loop(
       Animated.timing(starAnim, {
         toValue: 1,
         duration: 3000,
         useNativeDriver: true,
       })
-    ).start();
-  }, []);
+    );
+
+    titleLoop.start();
+    glowLoop.start();
+    starLoop.start();
+
+    return () => {
+      titleLoop.stop();
+      glowLoop.stop();
+      starLoop.stop();
+    };
+  }, [titleAnim, logoGlow, starAnim]);
 
   const titleScale = titleAnim.interpolate({
     inputRange: [0, 1],

@@ -253,7 +253,7 @@ Otros estados viven por pantalla (p. ej. `puntosUsuarios`, `historialSemanas`, `
 | ID | Hallazgo | Evidencia | Impacto |
 |----|----------|-----------|---------|
 | **H-04** | Filtro de semanas compara `String` (`semana`) con `Date`. | `conteoSemanal.js` y `tablaGlobal.js`: `semana: { $gte: dosSemanasAtras }`. | "Últimas 2 semanas" puede venir vacío → historial reciente y validación de dojos fallan. |
-| **H-05** | `jugadorActivo` nunca se asigna; los juegos no guardan highscores desde la pestaña. | `minijuego.tsx`: `usuarioId={jugadorActivo || undefined}` y no hay `setJugadorActivo`. | RF-HSC-03 no funciona en la práctica. |
+| **H-05** | ~~`jugadorActivo` nunca se asigna; los juegos no guardan highscores desde la pestaña.~~ | **Resuelto 2026-12-01**: `minijuego.tsx` incluye un selector "Jugador para récords" que asigna `jugadorActivo` (ver `06-CAMBIOS.md`). | RF-HSC-03 ya se dispara desde la pantalla. |
 | **H-06** | Puntos y deudas con read-modify-save (no atómico). | `conteoSemanal.js` (`usuario.dojos += ...; save()`), `apuestas.js`. | Condiciones de carrera; pérdida de actualizaciones. |
 | **H-07** | Apuestas sin validar saldo → puntos pueden quedar negativos. | `apuestas.js` resta sin comprobar. | Integridad del juego. |
 | **H-08** | `errorHandler` global casi no se usa; cada ruta hace `try/catch` propio. | Rutas devuelven `res.status(...)` directamente. | Inconsistencia de errores. |

@@ -300,8 +300,8 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 - **RF-HSC-06 — Resumen de récords.**
   Top global de cada juego. _Aceptación:_ `GET /api/highscores`.
 
-> **Nota:** el juego recibe `usuarioId` desde `minijuego.tsx`, pero `jugadorActivo` nunca se setea,
-> por lo que RF-HSC-03 no se dispara desde esa pantalla (ver H-05).
+> **Nota:** el juego recibe `usuarioId` desde `minijuego.tsx`. Desde 2026-12-01 la pantalla incluye un
+> selector de jugador que asigna `jugadorActivo`, por lo que RF-HSC-03 sí se dispara (H-05 resuelto).
 
 ### 3.7 Rifa del Dojo (RF-RIF)
 
@@ -440,7 +440,7 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 | 4 | Ranking global + exportación XLSX | ✅ |
 | 5 | Banco: pagos, abonos y gastos con deuda | ✅ |
 | 6 | Apuestas con transferencia de puntos | ✅ (sin validar saldo) |
-| 7 | Minijuegos + highscores | ⚠️ UI sí; guardado desde minijuego no se dispara (H-05) |
+| 7 | Minijuegos + highscores | ✅ (selector de jugador en Arcade; H-05 resuelto) |
 | 8 | Rifa del dojo persistida | ✅ |
 | 9 | Filtro "últimas dos semanas" | ⚠️ defectuoso (H-04) |
 | 10 | Despertar servidor con reintentos | ✅ |

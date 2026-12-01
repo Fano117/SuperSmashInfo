@@ -21,7 +21,6 @@ import { useApp } from '@/context/AppContext';
 import FormularioPuntos from '@/components/FormularioPuntos';
 import Avatar8Bit, { AVATARES_DISPONIBLES } from '@/components/Avatar8Bit';
 import PasswordModal from '@/components/PasswordModal';
-import { SmashColors } from '@/constants/theme';
 import * as api from '@/services/api';
 import { Usuario, AvatarId, RegistroSemanal, HistorialSemana } from '@/types';
 
@@ -52,7 +51,7 @@ export default function ConteoScreen() {
     };
   }>({});
   const [guardando, setGuardando] = useState(false);
-  const [semana, setSemana] = useState(() => {
+  const [semana] = useState(() => {
     const hoy = new Date();
     const inicioAno = new Date(hoy.getFullYear(), 0, 1);
     const dias = Math.floor((hoy.getTime() - inicioAno.getTime()) / (24 * 60 * 60 * 1000));
@@ -184,6 +183,12 @@ export default function ConteoScreen() {
       console.error('Error al guardar datos localmente:', error);
     }
   }, [semana]);
+
+  // Autoguardado: persiste el conteo en curso para no perderlo si se cierra la app
+  useEffect(() => {
+    if (Object.keys(puntosUsuarios).length === 0) return;
+    guardarDatosLocal(puntosUsuarios);
+  }, [puntosUsuarios, guardarDatosLocal]);
 
   const handlePuntosChange = (
     usuarioId: string,
@@ -386,7 +391,7 @@ export default function ConteoScreen() {
               await api.eliminarUsuario(usuario._id);
               await refreshUsuarios();
               Alert.alert('Eliminado', `${usuario.nombre} fue eliminado`);
-            } catch (error) {
+            } catch {
               Alert.alert('Error', 'No se pudo eliminar el usuario');
             }
           },
@@ -405,7 +410,7 @@ export default function ConteoScreen() {
       if (historial.length > 0) {
         setSemanaExpandida(historial[0].semana);
       }
-    } catch (error) {
+    } catch {
       Alert.alert('Error', 'No se pudo cargar el historial');
     } finally {
       setCargandoHistorial(false);

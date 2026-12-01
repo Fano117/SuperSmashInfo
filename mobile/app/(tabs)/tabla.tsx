@@ -10,7 +10,7 @@ import { Usuario } from '@/types';
 import { PacManGame } from '@/components/games';
 
 export default function TablaScreen() {
-  const { usuarios, loading: contextLoading } = useApp();
+  const { loading: contextLoading } = useApp();
   const [usuariosTabla, setUsuariosTabla] = useState<Usuario[]>([]);
   const [loading, setLoading] = useState(true);
   const [exportando, setExportando] = useState(false);
@@ -78,7 +78,7 @@ export default function TablaScreen() {
       // Sort by total descending
       dataWithTotal.sort((a, b) => (b.total || 0) - (a.total || 0));
       setUsuariosTabla(dataWithTotal);
-    } catch (error) {
+    } catch {
       Alert.alert('❌ ERROR', 'Error al cargar tabla');
     } finally {
       setLoading(false);
@@ -94,7 +94,7 @@ export default function TablaScreen() {
         'La exportación a Excel está disponible desde el backend en /api/tabla-global/exportar. Por favor configura el backend para usar esta funcionalidad.',
         [{ text: 'OK' }]
       );
-    } catch (error) {
+    } catch {
       Alert.alert('❌ ERROR', 'Error al exportar Excel');
     } finally {
       setExportando(false);

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, Animated, Easing, Switch } from 'react-native';
 import Svg, { Path, G, Text as SvgText } from 'react-native-svg';
 import { Accelerometer } from 'expo-sensors';
@@ -30,58 +30,8 @@ export default function Ruleta({ opciones, onResultado }: RuletaProps) {
   const shakeCount = useRef(0);
   const shakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Configurar el acelerómetro
-  useEffect(() => {
-    let subscription: ReturnType<typeof Accelerometer.addListener> | null = null;
-
-    if (shakeEnabled && !girando) {
-      Accelerometer.setUpdateInterval(100);
-
-      subscription = Accelerometer.addListener(({ x, y, z }) => {
-        // Calcular la magnitud del movimiento
-        const acceleration = Math.sqrt(x * x + y * y + z * z);
-        const now = Date.now();
-
-        // Detectar shake si supera el umbral
-        if (acceleration > SHAKE_THRESHOLD && now - lastShakeTime.current > 100) {
-          lastShakeTime.current = now;
-          shakeAccumulator.current += acceleration;
-          shakeCount.current += 1;
-
-          // Actualizar indicador visual de intensidad
-          setShakeIntensity(Math.min(shakeAccumulator.current / 10, 1));
-
-          // Reiniciar el timer para detectar fin del shake
-          if (shakeTimer.current) {
-            clearTimeout(shakeTimer.current);
-          }
-
-          shakeTimer.current = setTimeout(() => {
-            // El usuario dejó de agitar - girar la ruleta
-            if (shakeCount.current >= 3 && !girando) {
-              const intensity = Math.min(shakeAccumulator.current / 5, 10); // Max 10 vueltas extra
-              girarConIntensidad(intensity);
-            }
-            // Reset
-            shakeAccumulator.current = 0;
-            shakeCount.current = 0;
-            setShakeIntensity(0);
-          }, SHAKE_TIMEOUT);
-        }
-      });
-    }
-
-    return () => {
-      if (subscription) {
-        subscription.remove();
-      }
-      if (shakeTimer.current) {
-        clearTimeout(shakeTimer.current);
-      }
-    };
-  }, [shakeEnabled, girando, opciones.length]);
-
-  const girarConIntensidad = (intensity: number) => {
+  // Girar la ruleta con una intensidad dada (más vueltas = más emoción)
+  const girarConIntensidad = useCallback((intensity: number) => {
     if (girando || opciones.length === 0) return;
 
     setGirando(true);
@@ -110,7 +60,65 @@ export default function Ruleta({ opciones, onResultado }: RuletaProps) {
       setGirando(false);
       onResultado(opciones[resultIndex], resultIndex);
     });
-  };
+  }, [girando, opciones, onResultado, rotacion]);
+
+  // Ref con la última versión del giro para no re-suscribir el acelerómetro en cada render
+  const girarConIntensidadRef = useRef(girarConIntensidad);
+
+  useEffect(() => {
+    girarConIntensidadRef.current = girarConIntensidad;
+  }, [girarConIntensidad]);
+
+  // Configurar el acelerómetro
+  useEffect(() => {
+    let subscription: ReturnType<typeof Accelerometer.addListener> | null = null;
+
+    if (shakeEnabled && !girando) {
+      Accelerometer.setUpdateInterval(100);
+
+      subscription = Accelerometer.addListener(({ x, y, z }) => {
+        // Calcular la magnitud del movimiento
+        const acceleration = Math.sqrt(x * x + y * y + z * z);
+        const now = Date.now();
+
+        // Detectar shake si supera el umbral
+        if (acceleration > SHAKE_THRESHOLD && now - lastShakeTime.current > 100) {
+          lastShakeTime.current = now;
+          shakeAccumulator.current += acceleration;
+          shakeCount.current += 1;
+
+          // Actualizar indicador visual de intensidad
+          setShakeIntensity(Math.min(shakeAccumulator.current / 10, 1));
+
+          // Reiniciar el timer para detectar fin del shake
+          if (shakeTimer.current) {
+            clearTimeout(shakeTimer.current);
+          }
+
+          shakeTimer.current = setTimeout(() => {
+            // El usuario dejó de agitar - girar la ruleta
+            if (shakeCount.current >= 3) {
+              const intensity = Math.min(shakeAccumulator.current / 5, 10); // Max 10 vueltas extra
+              girarConIntensidadRef.current(intensity);
+            }
+            // Reset
+            shakeAccumulator.current = 0;
+            shakeCount.current = 0;
+            setShakeIntensity(0);
+          }, SHAKE_TIMEOUT);
+        }
+      });
+    }
+
+    return () => {
+      if (subscription) {
+        subscription.remove();
+      }
+      if (shakeTimer.current) {
+        clearTimeout(shakeTimer.current);
+      }
+    };
+  }, [shakeEnabled, girando, opciones.length]);
 
   const girar = () => {
     if (girando || opciones.length === 0) return;

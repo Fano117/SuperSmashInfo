@@ -84,6 +84,7 @@ export default function DojoScreen() {
   const [girando, setGirando] = useState(false);
   const rotationAnim = useRef(new Animated.Value(0)).current;
   const [rotationDegrees, setRotationDegrees] = useState(0);
+  const datosCargados = useRef(false);
 
   // Estados para backend
   const [guardando, setGuardando] = useState(false);
@@ -95,9 +96,19 @@ export default function DojoScreen() {
     cargarDatos();
   }, []);
 
-  // Guardar datos cuando cambien
+  // Guardar datos cuando cambien (solo tras la carga inicial, para no sobrescribir)
   useEffect(() => {
-    guardarDatos();
+    if (!datosCargados.current) return;
+
+    const persistir = async () => {
+      try {
+        await AsyncStorage.setItem(STORAGE_KEYS.COSAS, JSON.stringify(cosas));
+        await AsyncStorage.setItem(STORAGE_KEYS.RESULTADOS, JSON.stringify(resultados));
+      } catch (error) {
+        console.error('Error al guardar datos:', error);
+      }
+    };
+    persistir();
   }, [cosas, resultados]);
 
   const cargarDatos = async () => {
@@ -113,15 +124,8 @@ export default function DojoScreen() {
       }
     } catch (error) {
       console.error('Error al cargar datos:', error);
-    }
-  };
-
-  const guardarDatos = async () => {
-    try {
-      await AsyncStorage.setItem(STORAGE_KEYS.COSAS, JSON.stringify(cosas));
-      await AsyncStorage.setItem(STORAGE_KEYS.RESULTADOS, JSON.stringify(resultados));
-    } catch (error) {
-      console.error('Error al guardar datos:', error);
+    } finally {
+      datosCargados.current = true;
     }
   };
 

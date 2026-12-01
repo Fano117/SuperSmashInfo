@@ -191,6 +191,24 @@ export default function MinijuegoScreen() {
         {/* Seccion Minijuegos Arcade */}
         <SmashCard style={styles.card}>
           <Text style={styles.sectionTitle}>🕹️ ARCADE</Text>
+          <Text style={styles.label}>JUGADOR PARA RÉCORDS:</Text>
+          <View style={styles.jugadorRow}>
+            {usuarios.map(usuario => (
+              <SmashButton
+                key={usuario._id}
+                title={usuario.nombre}
+                onPress={() => setJugadorActivo(prev => (prev === usuario._id ? null : usuario._id))}
+                variant={jugadorActivo === usuario._id ? 'primary' : 'secondary'}
+                style={styles.jugadorChip}
+              />
+            ))}
+          </View>
+          <Text style={styles.jugadorHint}>
+            {jugadorActivo
+              ? `Récord a nombre de ${usuarios.find(u => u._id === jugadorActivo)?.nombre ?? 'jugador'}`
+              : 'Elige quién juega para guardar su récord'}
+          </Text>
+
           <View style={styles.gamesGrid}>
             <SmashButton
               title="🐍 SNAKE"
@@ -484,6 +502,24 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: SmashSpacing.sm,
     justifyContent: 'center',
+  },
+  jugadorRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SmashSpacing.sm,
+    justifyContent: 'center',
+    marginBottom: SmashSpacing.sm,
+  },
+  jugadorChip: {
+    minHeight: 44,
+    paddingVertical: SmashSpacing.sm,
+    paddingHorizontal: SmashSpacing.md,
+  },
+  jugadorHint: {
+    fontSize: 10,
+    color: SmashColors.textDark,
+    textAlign: 'center',
+    marginBottom: SmashSpacing.md,
   },
   gameButton: {
     width: '45%',

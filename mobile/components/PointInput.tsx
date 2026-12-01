@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
-import { SmashColors, SmashSpacing, SmashSizes, CategoryIcons } from '@/constants/smashTheme';
+import { SmashColors, SmashSpacing, SmashSizes } from '@/constants/smashTheme';
 
 interface PointInputProps {
   label: string;

@@ -48,7 +48,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RF-APU-06 | Autorización de apuesta | Media | ⚠️ solo cliente |
 | RF-HSC-01 | Jugar minijuegos | Baja | ✅ |
 | RF-HSC-02 | Highscore global | Baja | ✅ |
-| RF-HSC-03 | Guardar highscore | Baja | ⚠️ no se dispara (H-05) |
+| RF-HSC-03 | Guardar highscore | Baja | ✅ (selector de jugador en Arcade) |
 | RF-HSC-04 | Top 10 | Baja | ✅ |
 | RF-HSC-05 | Highscore por usuario | Baja | ✅ |
 | RF-HSC-06 | Resumen de récords | Baja | ✅ |
@@ -136,7 +136,7 @@ Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
 
 | ID | Tarea | Criterio de aceptación | Archivos |
 |----|-------|------------------------|----------|
-| B-07 | **Arreglar guardado de highscores (H-05).** Asignar `jugadorActivo` o seleccionar jugador antes de jugar. | Jugar con un jugador guarda su récord en servidor. | `app/(tabs)/minijuego.tsx`, `components/games/*` |
+| B-07 | ~~**Arreglar guardado de highscores (H-05).**~~ **Hecho (2026-12-01):** selector de jugador en Arcade que asigna `jugadorActivo`. | Jugar con un jugador guarda su récord en servidor. | `app/(tabs)/minijuego.tsx`, `components/games/*` |
 | B-08 | **Operaciones atómicas** con `$inc`/transacciones en puntos, banco y resoluciones. | Sin pérdidas por concurrencia. | `conteoSemanal.js`, `banco.js`, `apuestas.js` |
 | B-09 | **Unificar cálculo de `total`** en un solo lugar (backend) y consumirlo. | El cliente no recalcula; usa `usuario.total`. | `tabla.tsx`, `tablaGlobal.js` |
 | B-10 | **Validación de entrada** con `express-validator` (dependencia ya instalada pero sin uso). | Payloads inválidos → 422 con detalle. | `backend/src/routes/*` |
