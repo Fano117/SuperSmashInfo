@@ -25,6 +25,7 @@ const RADIUS = SVG_SIZE / 2;
 
 const ESPERA_MS = 600;
 const GIRO_MS = 1900;
+const MARGEN_GIRO_MS = 100;
 const RESULTADO_MS = 1000;
 const CAMPEON_MS = 2200;
 const VUELTAS = 4;
@@ -53,7 +54,8 @@ export default function RuletaCarga() {
     return () => clearTimeout(timer);
   }, [paso]);
 
-  // Giro
+  // Giro. El avance al siguiente paso se programa con un temporizador (no con el callback de
+  // fin de animación nativa, que en algunos dispositivos solo llega tras un toque en pantalla).
   useEffect(() => {
     if (paso !== 'girando') return;
 
@@ -61,6 +63,7 @@ export default function RuletaCarga() {
     if (total === 0) return;
 
     const indice = Math.floor(Math.random() * total);
+    const elegido = jugadores[indice] ?? null;
     const destino = calcularRotacionObjetivo(
       indice,
       total,
@@ -74,15 +77,18 @@ export default function RuletaCarga() {
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
+    animacion.start();
+    rotacionActual.current = destino;
 
-    animacion.start(({ finished }) => {
-      if (!finished) return;
-      rotacionActual.current = destino;
-      setResaltado(jugadoresRef.current[indice] ?? null);
+    const timer = setTimeout(() => {
+      setResaltado(elegido);
       setPaso('resultado');
-    });
+    }, GIRO_MS + MARGEN_GIRO_MS);
 
-    return () => animacion.stop();
+    return () => {
+      clearTimeout(timer);
+      animacion.stop();
+    };
   }, [paso, jugadores, rotacion]);
 
   // Resultado: eliminar al elegido (o coronarlo si es el último)

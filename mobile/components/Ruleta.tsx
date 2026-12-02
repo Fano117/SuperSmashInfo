@@ -30,39 +30,63 @@ export default function Ruleta({ opciones, onResultado }: RuletaProps) {
   const [girando, setGirando] = useState(false);
   const [shakeEnabled, setShakeEnabled] = useState(false);
   const [shakeIntensity, setShakeIntensity] = useState(0);
+  // Opciones que siguen en la ruleta: cada ganador sale y, al quedar una, se reinicia.
+  // Si cambian las opciones (modo, campos o jugadores) el padre remonta el componente con otra `key`.
+  const [restantes, setRestantes] = useState<string[]>(opciones);
+  const [salieron, setSalieron] = useState<string[]>([]);
+  const [reiniciada, setReiniciada] = useState(false);
   const rotacion = useRef(new Animated.Value(0)).current;
   const lastShakeTime = useRef(0);
   const shakeAccumulator = useRef(0);
   const shakeCount = useRef(0);
   const shakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Girar la ruleta con una intensidad dada (más vueltas = más emoción)
-  const girarConIntensidad = useCallback((intensity: number) => {
-    if (girando || opciones.length === 0) return;
+  // Termina un giro: anuncia al ganador, lo saca de la ruleta y reinicia si queda una sola opción.
+  const finalizarGiro = useCallback((indice: number) => {
+    const ganador = restantes[indice];
+    const quedan = restantes.filter((_, i) => i !== indice);
+
+    setGirando(false);
+    rotacion.setValue(0);
+
+    if (quedan.length <= 1) {
+      setRestantes(opciones);
+      setSalieron([]);
+      setReiniciada(true);
+    } else {
+      setRestantes(quedan);
+      setSalieron((previos) => [...previos, ganador]);
+      setReiniciada(false);
+    }
+
+    onResultado(ganador, indice);
+  }, [restantes, opciones, onResultado, rotacion]);
+
+  // Gira la ruleta con las vueltas y duración dados (más vueltas = más emoción)
+  const iniciarGiro = useCallback((vueltas: number, duracion: number) => {
+    if (girando || restantes.length === 0) return;
 
     setGirando(true);
+    setReiniciada(false);
 
-    const resultIndex = Math.floor(Math.random() * opciones.length);
-
-    // Vueltas base (3) + vueltas extra basadas en la intensidad del shake
-    const vueltas = 3 + Math.floor(intensity);
-    const totalRotation = calcularRotacionObjetivo(resultIndex, opciones.length, vueltas);
-
-    // Duración basada en las vueltas (más vueltas = más tiempo)
-    const duration = 2000 + (vueltas * 400);
+    const resultIndex = Math.floor(Math.random() * restantes.length);
+    const totalRotation = calcularRotacionObjetivo(resultIndex, restantes.length, vueltas);
 
     rotacion.setValue(0);
 
     Animated.timing(rotacion, {
       toValue: totalRotation,
-      duration: duration,
+      duration: duracion,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
-    }).start(() => {
-      setGirando(false);
-      onResultado(opciones[resultIndex], resultIndex);
-    });
-  }, [girando, opciones, onResultado, rotacion]);
+    }).start(() => finalizarGiro(resultIndex));
+  }, [girando, restantes, rotacion, finalizarGiro]);
+
+  // Giro por agitado: vueltas base (3) + extra según la intensidad; más vueltas, más tiempo
+  const girarConIntensidad = useCallback((intensity: number) => {
+    const vueltas = 3 + Math.floor(intensity);
+    iniciarGiro(vueltas, 2000 + vueltas * 400);
+  }, [iniciarGiro]);
 
   // Ref con la última versión del giro para no re-suscribir el acelerómetro en cada render
   const girarConIntensidadRef = useRef(girarConIntensidad);
@@ -120,28 +144,9 @@ export default function Ruleta({ opciones, onResultado }: RuletaProps) {
         clearTimeout(shakeTimer.current);
       }
     };
-  }, [shakeEnabled, girando, opciones.length]);
+  }, [shakeEnabled, girando, restantes.length]);
 
-  const girar = () => {
-    if (girando || opciones.length === 0) return;
-
-    setGirando(true);
-
-    const resultIndex = Math.floor(Math.random() * opciones.length);
-    const totalRotation = calcularRotacionObjetivo(resultIndex, opciones.length, 5);
-
-    rotacion.setValue(0);
-
-    Animated.timing(rotacion, {
-      toValue: totalRotation,
-      duration: 4000,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start(() => {
-      setGirando(false);
-      onResultado(opciones[resultIndex], resultIndex);
-    });
-  };
+  const girar = () => iniciarGiro(5, 4000);
 
   const spin = rotacion.interpolate({
     inputRange: [0, 360],
@@ -197,14 +202,14 @@ export default function Ruleta({ opciones, onResultado }: RuletaProps) {
         >
           <Svg width={SVG_SIZE} height={SVG_SIZE}>
             <G>
-              {opciones.map((opcion, index) => {
+              {restantes.map((opcion, index) => {
                 const color = RULETA_COLORS[index % RULETA_COLORS.length];
-                const textPos = getTextPosition(index, opciones.length, RADIUS);
+                const textPos = getTextPosition(index, restantes.length, RADIUS);
 
                 return (
                   <G key={index}>
                     <Path
-                      d={createPieSlice(index, opciones.length, RADIUS)}
+                      d={createPieSlice(index, restantes.length, RADIUS)}
                       fill={color}
                       stroke={SmashColors.border}
                       strokeWidth={2}
@@ -234,12 +239,30 @@ export default function Ruleta({ opciones, onResultado }: RuletaProps) {
         </Animated.View>
       </View>
 
+      <View style={styles.estadoContainer}>
+        <Text style={styles.estadoTexto}>
+          {reiniciada
+            ? '🔄 Ruleta reiniciada: vuelven todos'
+            : `QUEDAN ${restantes.length} DE ${opciones.length}`}
+        </Text>
+        {salieron.length > 0 && (
+          <View style={styles.salieronRow}>
+            <Text style={styles.salieronLabel}>YA SALIERON:</Text>
+            {salieron.map((nombre, indice) => (
+              <Text key={`${nombre}-${indice}`} style={styles.salieron}>
+                {nombre}
+              </Text>
+            ))}
+          </View>
+        )}
+      </View>
+
       <SmashButton
         title={girando ? "GIRANDO..." : (shakeEnabled ? "📳 AGITA EL CELULAR" : "🎰 GIRAR RULETA")}
         onPress={() => { if (!shakeEnabled) girar(); }}
         variant="fire"
         fullWidth
-        disabled={girando || opciones.length === 0 || shakeEnabled}
+        disabled={girando || restantes.length === 0 || shakeEnabled}
       />
     </View>
   );
@@ -299,7 +322,34 @@ const styles = StyleSheet.create({
     position: 'relative',
     width: RULETA_SIZE,
     height: RULETA_SIZE,
-    marginBottom: SmashSpacing.xl,
+    marginBottom: SmashSpacing.lg,
+  },
+  estadoContainer: {
+    alignItems: 'center',
+    marginBottom: SmashSpacing.md,
+  },
+  estadoTexto: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: SmashColors.text,
+    letterSpacing: 1,
+    textAlign: 'center',
+  },
+  salieronRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: SmashSpacing.sm,
+    marginTop: SmashSpacing.xs,
+  },
+  salieronLabel: {
+    fontSize: 11,
+    color: SmashColors.textDark,
+  },
+  salieron: {
+    fontSize: 12,
+    color: SmashColors.textDark,
+    textDecorationLine: 'line-through',
   },
   arrow: {
     position: 'absolute',
