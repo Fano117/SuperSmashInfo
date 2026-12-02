@@ -16,6 +16,8 @@ export interface Usuario {
   deuda: number;
   avatar?: AvatarId;
   fotoUrl?: string | null;
+  /** Borrado lógico: las listas solo devuelven activos. */
+  activo?: boolean;
   total?: number;
   createdAt?: string;
   updatedAt?: string;

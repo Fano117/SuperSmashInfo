@@ -411,7 +411,7 @@ export default function ConteoScreen() {
   const handleEliminarUsuario = async (usuario: Usuario) => {
     Alert.alert(
       'Eliminar Usuario',
-      `¿Seguro que quieres eliminar a ${usuario.nombre}?`,
+      `¿Seguro que quieres eliminar a ${usuario.nombre}? Dejará de aparecer en las listas; su historial y apuestas resueltas se conservan.`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
