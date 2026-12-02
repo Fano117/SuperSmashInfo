@@ -4,11 +4,9 @@ const router = express.Router();
 const { Apuesta, Usuario, RegistroSemanal } = require('../models');
 const requireAuth = require('../middleware/requireAuth');
 const { etiquetaSemana } = require('../services/semanaService');
+const { redondear } = require('../services/puntosService');
 
 const TIPOS_PUNTO = ['dojos', 'pendejos', 'mimidos', 'castitontos', 'chescos'];
-
-/** Cantidad con 2 decimales para evitar ruido de coma flotante. */
-const redondear = (valor) => Math.round(valor * 100) / 100;
 
 /**
  * Revierte el "reclamo" de resolución y deja la apuesta pendiente otra vez.
@@ -30,6 +28,7 @@ router.get('/', async (req, res) => {
     const apuestas = await Apuesta.find()
       .populate('participantes', 'nombre')
       .populate('ganador', 'nombre')
+      .populate('cambios.usuario', 'nombre')
       .sort({ createdAt: -1 });
     res.json(apuestas);
   } catch (error) {
@@ -43,6 +42,7 @@ router.get('/historial', async (req, res) => {
     const apuestas = await Apuesta.find({ estado: 'resuelta' })
       .populate('participantes', 'nombre')
       .populate('ganador', 'nombre')
+      .populate('cambios.usuario', 'nombre')
       .sort({ createdAt: -1 })
       .limit(20);
     res.json(apuestas);
@@ -129,89 +129,106 @@ router.post('/:id/resolver', requireAuth, async (req, res) => {
 
     // Reclamo atómico: solo una petición puede pasar la apuesta a "resuelta".
     // Es lo que impide que se dupliquen los puntos con dobles toques o reintentos.
+    // El elegido debe ser participante: se exige en el mismo filtro del reclamo.
     const apuesta = await Apuesta.findOneAndUpdate(
-      { _id: req.params.id, estado: 'pendiente' },
+      { _id: req.params.id, estado: 'pendiente', participantes: ganadorId },
       { $set: { estado: 'resuelta', ganador: ganadorId, resueltaEn: new Date() } },
       { new: true }
     );
 
     if (!apuesta) {
-      const existe = await Apuesta.findById(req.params.id);
+      const existe = await Apuesta.findById(req.params.id).select('estado');
       if (!existe) {
         return res.status(404).json({ message: 'Apuesta no encontrada' });
       }
-      return res.status(409).json({ message: 'La apuesta ya fue resuelta o cancelada' });
+      if (existe.estado !== 'pendiente') {
+        return res.status(409).json({ message: 'La apuesta ya fue resuelta o cancelada' });
+      }
+      return res.status(400).json({ message: 'El jugador elegido debe ser un participante de la apuesta' });
     }
 
-    if (!apuesta.participantes.some((p) => p.toString() === ganadorId)) {
-      await devolverAPendiente(apuesta._id);
-      return res.status(400).json({ message: 'El ganador debe ser un participante' });
-    }
-
-    const perdedores = apuesta.participantes.filter((p) => p.toString() !== ganadorId);
     const cantidad = apuesta.cantidad;
     const tipoPunto = apuesta.tipoPunto;
+    const esPuntoBueno = tipoPunto === 'dojos';
+    const otros = apuesta.participantes.filter((p) => p.toString() !== ganadorId);
 
-    // El ganador recibe lo aportado por el resto (equivale a que todos apuesten
-    // y se lleven el pozo). Ej.: 4 × 0.5 → ganador +1.5, cada perdedor −0.5.
-    const premio = redondear(cantidad * perdedores.length);
+    // Con dojos el elegido es el GANADOR; con pendejos/mimidos/castitontos/chescos es el
+    // PERDEDOR. En ambos casos el elegido recibe lo aportado por el resto y cada uno de
+    // los demás pierde `cantidad` del mismo punto, así que el total de puntos no cambia.
+    // Ej.: 4 × 0.5 → elegido +1.5, cada uno de los otros 3 −0.5 (suma 0).
+    const premio = redondear(cantidad * otros.length);
 
-    // Debitar a cada perdedor con guarda de saldo, usando $inc atómico.
-    // Si alguno no alcanza, se devuelven los débitos ya aplicados y sigue pendiente.
+    // Debitar a los demás con guarda de saldo, usando $inc atómico: nadie queda en negativo.
+    // Si algo falla, se devuelven los débitos ya aplicados y la apuesta sigue pendiente.
     const debitados = [];
-    for (const perdedorId of perdedores) {
-      const debitado = await Usuario.findOneAndUpdate(
-        { _id: perdedorId, [tipoPunto]: { $gte: cantidad } },
-        { $inc: { [tipoPunto]: -cantidad } },
-        { new: true }
-      );
+    const revertirResolucion = async () => {
+      for (const id of debitados) {
+        await Usuario.updateOne({ _id: id }, { $inc: { [tipoPunto]: cantidad } });
+      }
+      await devolverAPendiente(apuesta._id);
+    };
 
-      if (!debitado) {
-        for (const id of debitados) {
-          await Usuario.updateOne({ _id: id }, { $inc: { [tipoPunto]: cantidad } });
+    try {
+      for (const otroId of otros) {
+        const debitado = await Usuario.findOneAndUpdate(
+          { _id: otroId, [tipoPunto]: { $gte: cantidad } },
+          { $inc: { [tipoPunto]: -cantidad } },
+          { new: true }
+        );
+
+        if (!debitado) {
+          await revertirResolucion();
+
+          const usuario = await Usuario.findById(otroId).select('nombre');
+          return res.status(400).json({
+            message: `Saldo insuficiente de ${tipoPunto} para ${
+              usuario ? usuario.nombre : 'un participante'
+            }. La apuesta sigue pendiente.`
+          });
         }
-        await devolverAPendiente(apuesta._id);
 
-        const usuario = await Usuario.findById(perdedorId).select('nombre');
-        return res.status(400).json({
-          message: `Saldo insuficiente de ${tipoPunto} para ${
-            usuario ? usuario.nombre : 'un participante'
-          }. La apuesta sigue pendiente.`
-        });
+        debitados.push(otroId);
       }
 
-      debitados.push(perdedorId);
+      // Acreditar al elegido con lo aportado por el resto.
+      await Usuario.updateOne({ _id: ganadorId }, { $inc: { [tipoPunto]: premio } });
+    } catch (errorPuntos) {
+      await revertirResolucion();
+      throw errorPuntos;
     }
 
-    // Acreditar al ganador con el neto del pozo.
-    await Usuario.updateOne({ _id: ganadorId }, { $inc: { [tipoPunto]: premio } });
-
-    // Registrar los movimientos en el historial semanal como "apuesta"
-    // para que no se confundan con el conteo normal.
-    const esPuntoBueno = tipoPunto === 'dojos';
+    // Movimientos de la apuesta: un registro por participante, con su rol.
     const movimientos = apuesta.participantes.map((participante) => {
-      const esGanador = participante.toString() === ganadorId;
+      const esElegido = participante.toString() === ganadorId;
       return {
         usuario: participante,
-        delta: esGanador ? premio : -cantidad
+        delta: esElegido ? premio : -cantidad,
+        rol: esElegido === esPuntoBueno ? 'ganador' : 'perdedor'
       };
     });
 
+    // Se registran en el historial semanal como "apuesta" para no confundirlos con el conteo normal.
     try {
       await RegistroSemanal.insertMany(
         movimientos.map((movimiento) => {
-          const esGanador = movimiento.usuario.toString() === ganadorId;
-          const detalle = esGanador
-            ? esPuntoBueno
-              ? `Ganó la apuesta (+${premio} ${tipoPunto})`
-              : `Perdió la apuesta (+${premio} ${tipoPunto})`
-            : `Aportó ${cantidad} ${tipoPunto} a la apuesta`;
+          const esElegido = movimiento.usuario.toString() === ganadorId;
+          let detalle;
+          if (esPuntoBueno) {
+            detalle = esElegido
+              ? `Ganó la apuesta de ${cantidad} ${tipoPunto}`
+              : `Perdió la apuesta de ${cantidad} ${tipoPunto}`;
+          } else {
+            detalle = esElegido
+              ? `Perdió la apuesta de ${cantidad} ${tipoPunto}`
+              : `Se libró de la apuesta de ${cantidad} ${tipoPunto}`;
+          }
 
           return {
             usuario: movimiento.usuario,
             semana: apuesta.semana || etiquetaSemana(),
             origen: 'apuesta',
             apuesta: apuesta._id,
+            rol: movimiento.rol,
             detalle,
             [tipoPunto]: movimiento.delta
           };
@@ -227,7 +244,8 @@ router.post('/:id/resolver', requireAuth, async (req, res) => {
 
     const apuestaResuelta = await Apuesta.findById(apuesta._id)
       .populate('participantes', 'nombre')
-      .populate('ganador', 'nombre');
+      .populate('ganador', 'nombre')
+      .populate('cambios.usuario', 'nombre');
 
     res.json(apuestaResuelta);
   } catch (error) {

@@ -6,6 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const { Usuario, RegistroSemanal, Apuesta } = require('../models');
 const requireAuth = require('../middleware/requireAuth');
+const { leerPuntos, incrementosNoNulos } = require('../services/puntosService');
 
 // Los jugadores "eliminados" son borrado lógico (activo: false): no se listan
 // pero su historial sigue resolviendo referencias.
@@ -100,12 +101,25 @@ router.post('/', requireAuth, async (req, res) => {
   }
 });
 
-// PUT /api/usuarios/:id - Actualizar usuario
+// PUT /api/usuarios/:id - Actualizar datos del usuario (nombre y avatar)
+// Los puntos no se tocan aquí: se mueven solo con conteo, apuestas o /puntos (deltas atómicos).
 router.put('/:id', requireAuth, async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Identificador inválido' });
+    }
+
+    const cambios = {};
+    for (const campo of ['nombre', 'avatar']) {
+      if (req.body[campo] !== undefined) cambios[campo] = req.body[campo];
+    }
+    if (Object.keys(cambios).length === 0) {
+      return res.status(400).json({ message: 'No hay datos válidos para actualizar' });
+    }
+
     const usuario = await Usuario.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      { $set: cambios },
       { new: true, runValidators: true }
     );
     if (!usuario) {
@@ -117,23 +131,34 @@ router.put('/:id', requireAuth, async (req, res) => {
   }
 });
 
-// PUT /api/usuarios/:id/puntos - Actualizar puntos de usuario
+// PUT /api/usuarios/:id/puntos - Sumar/restar puntos al usuario (deltas)
 router.put('/:id/puntos', requireAuth, async (req, res) => {
   try {
-    const { dojos, pendejos, mimidos, castitontos, chescos } = req.body;
-    const usuario = await Usuario.findById(req.params.id);
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Identificador inválido' });
+    }
+
+    const { valores, error } = leerPuntos(req.body);
+    if (error) {
+      return res.status(400).json({ message: error });
+    }
+
+    const incrementos = incrementosNoNulos(valores);
+    if (Object.keys(incrementos).length === 0) {
+      return res.status(400).json({ message: 'No hay puntos que actualizar' });
+    }
+
+    // $inc atómico: no pisa movimientos concurrentes (p. ej. una apuesta al resolverse).
+    const usuario = await Usuario.findByIdAndUpdate(
+      req.params.id,
+      { $inc: incrementos },
+      { new: true }
+    );
 
     if (!usuario) {
       return res.status(404).json({ message: 'Usuario no encontrado' });
     }
 
-    if (dojos !== undefined) usuario.dojos += dojos;
-    if (pendejos !== undefined) usuario.pendejos += pendejos;
-    if (mimidos !== undefined) usuario.mimidos += mimidos;
-    if (castitontos !== undefined) usuario.castitontos += castitontos;
-    if (chescos !== undefined) usuario.chescos += chescos;
-
-    await usuario.save();
     res.json(usuario);
   } catch (error) {
     res.status(400).json({ message: error.message });

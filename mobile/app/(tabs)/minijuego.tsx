@@ -9,7 +9,7 @@ import PasswordModal from '@/components/PasswordModal';
 import { useAuthGate } from '@/hooks/useAuthGate';
 import { SnakeGame, FlappyYoshi, TetrisGame, PacManGame } from '@/components/games';
 import { crearApuesta, resolverApuesta, cancelarApuesta } from '@/services/api';
-import { TipoPunto } from '@/types';
+import { TipoPunto, RolApuesta } from '@/types';
 
 type ModoRuleta = 'numeros' | 'integrantes';
 
@@ -20,6 +20,7 @@ interface ResultadoApuesta {
   participantes: number;
   premio: number;
   esPuntoBueno: boolean;
+  cambios: { nombre: string; delta: number; rol?: RolApuesta }[];
 }
 
 /** Acepta coma o punto decimal (0,5 / 0.5). Devuelve NaN si no es número. */
@@ -173,8 +174,17 @@ export default function MinijuegoScreen() {
       const ganador = usuarios.find(u => u._id === ganadorSeleccionado);
       const premio = cantidadNumero * (participantesSeleccionados.length - 1);
 
-      await resolverApuesta(apuestaId, ganadorSeleccionado);
+      const resuelta = await resolverApuesta(apuestaId, ganadorSeleccionado);
       await refreshUsuarios();
+
+      const cambios = (resuelta.cambios ?? []).map((cambio) => ({
+        nombre:
+          typeof cambio.usuario === 'string'
+            ? usuarios.find(u => u._id === cambio.usuario)?.nombre ?? 'Jugador'
+            : cambio.usuario.nombre,
+        delta: cambio.delta,
+        rol: cambio.rol,
+      }));
 
       setResultadoApuesta({
         nombre: ganador?.nombre ?? 'Jugador',
@@ -183,6 +193,7 @@ export default function MinijuegoScreen() {
         participantes: participantesSeleccionados.length,
         premio,
         esPuntoBueno,
+        cambios,
       });
       resetApuesta();
     } catch (error) {
@@ -283,7 +294,7 @@ export default function MinijuegoScreen() {
               <Text style={styles.resultadoText}>{resultado}</Text>
             </View>
           )}
-          <Ruleta opciones={opciones} onResultado={handleResultadoRuleta} />
+          <Ruleta key={opciones.join('|')} opciones={opciones} onResultado={handleResultadoRuleta} />
         </SmashCard>
 
         {/* Titulo Minijuego - Long press 3s en dados abre Snake */}
@@ -378,6 +389,13 @@ export default function MinijuegoScreen() {
                 ? `Cada perdedor aportó ${formatearPuntos(resultadoApuesta.cantidad)}.`
                 : `A los demás se les descontaron ${formatearPuntos(resultadoApuesta.cantidad)}.`}
             </Text>
+            {resultadoApuesta.cambios.map((cambio) => (
+              <Text key={cambio.nombre} style={styles.apuestaInfoSub}>
+                {cambio.rol === 'ganador' ? '🏆' : '💀'} {cambio.nombre}:{' '}
+                {cambio.delta >= 0 ? '+' : ''}
+                {formatearPuntos(cambio.delta)} {CategoryLabels[resultadoApuesta.tipoPunto]}
+              </Text>
+            ))}
             <SmashButton
               title="NUEVA APUESTA"
               onPress={() => setResultadoApuesta(null)}
@@ -453,7 +471,8 @@ export default function MinijuegoScreen() {
                   </Text>
                   <Text style={styles.pozoSub}>
                     Cada uno aporta {formatearPuntos(cantidadNumero)}. El {objetivoLabel.toLowerCase()} recibe{' '}
-                    {formatearPuntos(premioNeto)}.
+                    +{formatearPuntos(premioNeto)} y cada uno de los otros {participantesSeleccionados.length - 1} pierde{' '}
+                    {formatearPuntos(cantidadNumero)}.
                   </Text>
                   <Text style={styles.pozoSub}>
                     Solo se apuesta con los puntos que ya tiene cada jugador.

@@ -7,6 +7,14 @@ const {
   filtroUltimasDosSemanas,
   normalizarSemana,
 } = require('../services/semanaService');
+const { CAMPOS_PUNTOS, redondear, leerPuntos, incrementosNoNulos } = require('../services/puntosService');
+
+/** Suma de forma atómica (`$inc`) para no pisar movimientos concurrentes, como una apuesta. */
+const sumarPuntos = async (usuarioId, deltas) => {
+  const incrementos = incrementosNoNulos(deltas);
+  if (Object.keys(incrementos).length === 0) return;
+  await Usuario.updateOne({ _id: usuarioId }, { $inc: incrementos });
+};
 
 /** Devuelve el jugador si existe y está activo; null si no se puede usar. */
 const buscarJugadorActivo = async (usuarioId) => {
@@ -55,30 +63,27 @@ router.post('/', requireAuth, async (req, res) => {
       return res.status(400).json({ message: 'Jugador no encontrado o eliminado' });
     }
 
+    const { valores, error } = leerPuntos({ dojos, pendejos, mimidos, castitontos, chescos });
+    if (error) {
+      return res.status(400).json({ message: error });
+    }
+
     // Crear registro semanal
     const registro = new RegistroSemanal({
       usuario: usuarioId,
       semana: semanaNormalizada,
       origen: 'conteo',
-      dojos: dojos || 0,
-      pendejos: pendejos || 0,
-      mimidos: mimidos || 0,
-      castitontos: castitontos || 0,
-      chescos: chescos || 0
+      dojos: valores.dojos || 0,
+      pendejos: valores.pendejos || 0,
+      mimidos: valores.mimidos || 0,
+      castitontos: valores.castitontos || 0,
+      chescos: valores.chescos || 0
     });
 
     await registro.save();
 
     // Actualizar totales del usuario
-    const usuario = await Usuario.findById(usuarioId);
-    if (usuario) {
-      usuario.dojos += dojos || 0;
-      usuario.pendejos += pendejos || 0;
-      usuario.mimidos += mimidos || 0;
-      usuario.castitontos += castitontos || 0;
-      usuario.chescos += chescos || 0;
-      await usuario.save();
-    }
+    await sumarPuntos(usuarioId, valores);
 
     const registroPopulado = await RegistroSemanal.findById(registro._id)
       .populate('usuario', 'nombre');
@@ -108,6 +113,7 @@ router.post('/batch', requireAuth, async (req, res) => {
 
     // Validar todos antes de escribir: si uno es inválido o está eliminado,
     // no se guarda ninguno y los totales no quedan a medias.
+    const lecturas = [];
     for (const reg of registros) {
       const jugador = await buscarJugadorActivo(reg.usuarioId);
       if (!jugador) {
@@ -115,32 +121,31 @@ router.post('/batch', requireAuth, async (req, res) => {
           message: `Jugador no encontrado o eliminado: ${reg.usuarioId}`
         });
       }
+
+      const lectura = leerPuntos(reg);
+      if (lectura.error) {
+        return res.status(400).json({ message: `${jugador.nombre}: ${lectura.error}` });
+      }
+      lecturas.push(lectura.valores);
     }
 
-    for (const reg of registros) {
+    for (const [indice, reg] of registros.entries()) {
+      const valores = lecturas[indice];
       const registro = new RegistroSemanal({
         usuario: reg.usuarioId,
         semana: semanaNormalizada,
         origen: 'conteo',
-        dojos: reg.dojos || 0,
-        pendejos: reg.pendejos || 0,
-        mimidos: reg.mimidos || 0,
-        castitontos: reg.castitontos || 0,
-        chescos: reg.chescos || 0
+        dojos: valores.dojos || 0,
+        pendejos: valores.pendejos || 0,
+        mimidos: valores.mimidos || 0,
+        castitontos: valores.castitontos || 0,
+        chescos: valores.chescos || 0
       });
 
       await registro.save();
 
       // Actualizar totales del usuario
-      const usuario = await Usuario.findById(reg.usuarioId);
-      if (usuario) {
-        usuario.dojos += reg.dojos || 0;
-        usuario.pendejos += reg.pendejos || 0;
-        usuario.mimidos += reg.mimidos || 0;
-        usuario.castitontos += reg.castitontos || 0;
-        usuario.chescos += reg.chescos || 0;
-        await usuario.save();
-      }
+      await sumarPuntos(reg.usuarioId, valores);
 
       resultados.push(registro);
     }
@@ -199,6 +204,13 @@ router.put('/:id', requireAuth, async (req, res) => {
       });
     }
 
+    const { valores: nuevosLeidos, error: errorValores } = leerPuntos({
+      dojos, pendejos, mimidos, castitontos, chescos
+    });
+    if (errorValores) {
+      return res.status(400).json({ message: errorValores });
+    }
+
     // Guardar valores anteriores para el historial
     const valoresAnteriores = {
       dojos: registro.dojos,
@@ -208,22 +220,13 @@ router.put('/:id', requireAuth, async (req, res) => {
       chescos: registro.chescos
     };
 
-    const valoresNuevos = {
-      dojos: dojos !== undefined ? dojos : registro.dojos,
-      pendejos: pendejos !== undefined ? pendejos : registro.pendejos,
-      mimidos: mimidos !== undefined ? mimidos : registro.mimidos,
-      castitontos: castitontos !== undefined ? castitontos : registro.castitontos,
-      chescos: chescos !== undefined ? chescos : registro.chescos
-    };
-
-    // Calcular diferencias para actualizar el usuario
-    const diferencias = {
-      dojos: valoresNuevos.dojos - valoresAnteriores.dojos,
-      pendejos: valoresNuevos.pendejos - valoresAnteriores.pendejos,
-      mimidos: valoresNuevos.mimidos - valoresAnteriores.mimidos,
-      castitontos: valoresNuevos.castitontos - valoresAnteriores.castitontos,
-      chescos: valoresNuevos.chescos - valoresAnteriores.chescos
-    };
+    // Los campos que no vienen en el body se conservan.
+    const valoresNuevos = {};
+    const diferencias = {};
+    for (const campo of CAMPOS_PUNTOS) {
+      valoresNuevos[campo] = nuevosLeidos[campo] !== undefined ? nuevosLeidos[campo] : registro[campo];
+      diferencias[campo] = redondear(valoresNuevos[campo] - valoresAnteriores[campo]);
+    }
 
     // Agregar al historial de modificaciones
     registro.historialModificaciones.push({
@@ -241,16 +244,8 @@ router.put('/:id', requireAuth, async (req, res) => {
 
     await registro.save();
 
-    // Actualizar totales del usuario con las diferencias
-    const usuario = await Usuario.findById(registro.usuario);
-    if (usuario) {
-      usuario.dojos += diferencias.dojos;
-      usuario.pendejos += diferencias.pendejos;
-      usuario.mimidos += diferencias.mimidos;
-      usuario.castitontos += diferencias.castitontos;
-      usuario.chescos += diferencias.chescos;
-      await usuario.save();
-    }
+    // Actualizar totales del usuario con las diferencias (atómico)
+    await sumarPuntos(registro.usuario, diferencias);
 
     const registroPopulado = await RegistroSemanal.findById(registro._id)
       .populate('usuario', 'nombre avatar fotoUrl');

@@ -1,5 +1,12 @@
 const mongoose = require('mongoose');
 
+// Catálogo de avatares 8-bit; debe coincidir con `AvatarId` en mobile/types/index.ts.
+const AVATARES = [
+  'mario', 'luigi', 'peach', 'yoshi', 'toad', 'bowser',
+  'link', 'zelda', 'samus', 'kirby', 'pikachu', 'fox',
+  'falcon', 'ness', 'banjo', 'gamewatch', 'dk', 'diddy'
+];
+
 const usuarioSchema = new mongoose.Schema({
   nombre: {
     type: String,
@@ -33,6 +40,10 @@ const usuarioSchema = new mongoose.Schema({
   },
   avatar: {
     type: String,
+    enum: {
+      values: AVATARES,
+      message: 'Avatar inválido'
+    },
     default: 'mario'
   },
   fotoUrl: {

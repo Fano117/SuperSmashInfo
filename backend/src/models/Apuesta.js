@@ -10,6 +10,12 @@ const cambioSchema = new mongoose.Schema({
   delta: {
     type: Number,
     required: true
+  },
+  // Quién salió bien o mal parado: con dojos gana el elegido; con el resto de puntos
+  // el elegido es el perdedor y los demás se libran.
+  rol: {
+    type: String,
+    enum: ['ganador', 'perdedor']
   }
 }, { _id: false });
 

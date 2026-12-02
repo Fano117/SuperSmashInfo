@@ -56,6 +56,7 @@ export interface RegistroSemanal {
   origen?: 'conteo' | 'apuesta';
   apuesta?: string | null;
   detalle?: string;
+  rol?: 'ganador' | 'perdedor';
   dojos: number;
   pendejos: number;
   mimidos: number;
@@ -83,6 +84,15 @@ export interface Transaccion {
 
 export type TipoPunto = 'dojos' | 'pendejos' | 'chescos' | 'mimidos' | 'castitontos';
 
+/** Resultado de un jugador en una apuesta: con dojos gana el elegido; con el resto, el elegido pierde. */
+export type RolApuesta = 'ganador' | 'perdedor';
+
+export interface CambioApuesta {
+  usuario: Usuario | string;
+  delta: number;
+  rol?: RolApuesta;
+}
+
 export interface Apuesta {
   _id: string;
   participantes: (Usuario | string)[];
@@ -91,7 +101,7 @@ export interface Apuesta {
   semana?: string;
   ganador?: Usuario | string;
   estado: 'pendiente' | 'resuelta' | 'cancelada';
-  cambios?: { usuario: Usuario | string; delta: number }[];
+  cambios?: CambioApuesta[];
   resueltaEn?: string;
   createdAt?: string;
   updatedAt?: string;

@@ -49,6 +49,12 @@ const registroSemanalSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  // Resultado del jugador en la apuesta (solo cuando origen === 'apuesta')
+  rol: {
+    type: String,
+    enum: ['ganador', 'perdedor'],
+    default: undefined
+  },
   dojos: {
     type: Number,
     default: 0

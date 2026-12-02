@@ -16,6 +16,7 @@ import {
 import { useRouter, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TetrisGame } from '@/components/games';
+import HistorialApuestas from '@/components/HistorialApuestas';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp } from '@/context/AppContext';
 import FormularioPuntos from '@/components/FormularioPuntos';
@@ -37,20 +38,6 @@ const MarioColors = {
 
 // Key para AsyncStorage
 const CONTEO_STORAGE_KEY = 'conteo_semanal_puntos';
-
-// Campos que puede mover una apuesta en el historial
-const TIPOS_APUESTA = [
-  { key: 'dojos', label: 'Dojos' },
-  { key: 'pendejos', label: 'Pendejos' },
-  { key: 'mimidos', label: 'Mimidos' },
-  { key: 'castitontos', label: 'Castitontos' },
-  { key: 'chescos', label: 'Chescos' },
-] as const;
-
-const formatearPuntosHistorial = (valor: number): string => {
-  if (!Number.isFinite(valor)) return '0';
-  return Number(valor.toFixed(2)).toString();
-};
 
 
 export default function ConteoScreen() {
@@ -642,6 +629,7 @@ export default function ConteoScreen() {
                         {sem === semana ? '(Actual)' : '(Anterior)'}
                       </Text>
                     </View>
+                    <Text style={styles.seccionConteoTitle}>📋 CONTEO NORMAL</Text>
                     <View style={styles.historialTable}>
                       <View style={styles.historialTableHeader}>
                         <Text style={[styles.historialCell, styles.historialCellNombre]}>Jugador</Text>
@@ -683,42 +671,13 @@ export default function ConteoScreen() {
                       )}
                     </View>
 
-                    {registrosApuesta.length > 0 && (
-                      <View style={styles.apuestasSemana}>
-                        <Text style={styles.apuestasSemanaTitle}>🎲 CAMBIOS POR APUESTAS</Text>
-                        {registrosApuesta.map((registro) => {
-                          const usuarioId = typeof registro.usuario === 'string' ? registro.usuario : registro.usuario._id;
-                          const usuario = usuarios.find(u => u._id === usuarioId);
-                          const tipo = TIPOS_APUESTA.find(t => (registro[t.key] || 0) !== 0);
-                          if (!tipo) return null;
-                          const valor = registro[tipo.key] || 0;
-
-                          return (
-                            <View key={registro._id} style={styles.apuestaHistorialRow}>
-                              <View style={styles.apuestaHistorialInfo}>
-                                <Text style={styles.apuestaHistorialNombre}>
-                                  {usuario?.nombre || '???'}
-                                </Text>
-                                <Text style={styles.apuestaHistorialDetalle}>
-                                  {registro.detalle || 'Movimiento de apuesta'}
-                                </Text>
-                              </View>
-                              <Text
-                                style={[
-                                  styles.apuestaHistorialValor,
-                                  valor >= 0 ? styles.apuestaPositiva : styles.apuestaNegativa,
-                                ]}
-                              >
-                                {valor >= 0 ? '+' : ''}{formatearPuntosHistorial(valor)} {tipo.label}
-                              </Text>
-                            </View>
-                          );
-                        })}
-                        <Text style={styles.apuestasSemanaNota}>
-                          Se muestran aparte del conteo normal y ya están incluidos en los totales.
-                        </Text>
-                      </View>
-                    )}
+                    <HistorialApuestas
+                      registros={registrosApuesta}
+                      nombreDe={(registro) => {
+                        const usuarioId = typeof registro.usuario === 'string' ? registro.usuario : registro.usuario._id;
+                        return usuarios.find(u => u._id === usuarioId)?.nombre || '???';
+                      }}
+                    />
                   </View>
                 );
               });
@@ -1006,72 +965,69 @@ export default function ConteoScreen() {
                           {semanaExpandida === semanaData.semana ? '▼' : '▶'} {semanaData.semana}
                         </Text>
                         <Text style={styles.semanaSectionCount}>
-                          {semanaData.registros.length} registro(s)
+                          {semanaData.registros.filter(r => (r.origen ?? 'conteo') === 'conteo').length} conteo ·{' '}
+                          {new Set(
+                            semanaData.registros.filter(r => r.origen === 'apuesta').map(r => r.apuesta ?? r._id)
+                          ).size} apuesta(s)
                         </Text>
                       </TouchableOpacity>
 
                       {semanaExpandida === semanaData.semana && (
                         <View style={styles.semanaSectionBody}>
-                          {semanaData.registros.map((registro) => {
-                            const usuarioData = typeof registro.usuario === 'string'
-                              ? usuarios.find(u => u._id === registro.usuario)
-                              : registro.usuario;
-                            const esApuesta = registro.origen === 'apuesta';
-                            const tipoApuesta = esApuesta
-                              ? TIPOS_APUESTA.find(t => (registro[t.key] || 0) !== 0)
-                              : undefined;
+                          {(() => {
+                            const registrosConteo = semanaData.registros.filter(r => (r.origen ?? 'conteo') === 'conteo');
+                            const registrosApuesta = semanaData.registros.filter(r => r.origen === 'apuesta');
                             return (
-                              <View
-                                key={registro._id}
-                                style={[styles.registroItem, esApuesta && styles.registroApuestaItem]}
-                              >
-                                <View style={styles.registroHeader}>
-                                  <Text style={styles.registroNombre}>
-                                    {usuarioData?.nombre || '???'}
-                                  </Text>
-                                  {esApuesta ? (
-                                    <Text style={styles.registroApuestaBadge}>🎲 APUESTA</Text>
-                                  ) : (
-                                    <TouchableOpacity
-                                      style={styles.editarRegistroBtn}
-                                      onPress={() => handleEditarRegistro(registro)}
-                                    >
-                                      <Text style={styles.editarRegistroBtnText}>✏️</Text>
-                                    </TouchableOpacity>
-                                  )}
-                                </View>
-                                {esApuesta ? (
-                                  <View style={styles.registroValores}>
-                                    <Text style={styles.registroValor}>
-                                      {registro.detalle || 'Movimiento de apuesta'}
-                                    </Text>
-                                    {tipoApuesta && (
-                                      <Text style={[styles.registroValor, styles.registroApuestaValor]}>
-                                        {registro[tipoApuesta.key] >= 0 ? '+' : ''}
-                                        {formatearPuntosHistorial(registro[tipoApuesta.key])}{' '}
-                                        {tipoApuesta.label}
-                                      </Text>
-                                    )}
-                                  </View>
-                                ) : (
-                                  <>
-                                    <View style={styles.registroValores}>
-                                      <Text style={styles.registroValor}>🏆 {registro.dojos}</Text>
-                                      <Text style={styles.registroValor}><Text style={styles.emojiRotado}>🧢</Text> {registro.pendejos}</Text>
-                                      <Text style={styles.registroValor}>🛏️ {registro.mimidos}</Text>
-                                      <Text style={styles.registroValor}>🤡 {registro.castitontos}</Text>
-                                      <Text style={styles.registroValor}>🥤 {registro.chescos}</Text>
-                                    </View>
-                                    {registro.historialModificaciones && registro.historialModificaciones.length > 0 && (
-                                      <Text style={styles.modificacionesCount}>
-                                        📝 {registro.historialModificaciones.length} modificación(es)
-                                      </Text>
-                                    )}
-                                  </>
+                              <>
+                                <Text style={styles.seccionConteoTitle}>📋 CONTEO NORMAL</Text>
+                                {registrosConteo.length === 0 && (
+                                  <Text style={styles.historialEmpty}>Sin conteo normal esta semana</Text>
                                 )}
-                              </View>
+                                {registrosConteo.map((registro) => {
+                                  const usuarioData = typeof registro.usuario === 'string'
+                                    ? usuarios.find(u => u._id === registro.usuario)
+                                    : registro.usuario;
+                                  return (
+                                    <View key={registro._id} style={styles.registroItem}>
+                                      <View style={styles.registroHeader}>
+                                        <Text style={styles.registroNombre}>
+                                          {usuarioData?.nombre || '???'}
+                                        </Text>
+                                        <TouchableOpacity
+                                          style={styles.editarRegistroBtn}
+                                          onPress={() => handleEditarRegistro(registro)}
+                                        >
+                                          <Text style={styles.editarRegistroBtnText}>✏️</Text>
+                                        </TouchableOpacity>
+                                      </View>
+                                      <View style={styles.registroValores}>
+                                        <Text style={styles.registroValor}>🏆 {registro.dojos}</Text>
+                                        <Text style={styles.registroValor}><Text style={styles.emojiRotado}>🧢</Text> {registro.pendejos}</Text>
+                                        <Text style={styles.registroValor}>🛏️ {registro.mimidos}</Text>
+                                        <Text style={styles.registroValor}>🤡 {registro.castitontos}</Text>
+                                        <Text style={styles.registroValor}>🥤 {registro.chescos}</Text>
+                                      </View>
+                                      {registro.historialModificaciones && registro.historialModificaciones.length > 0 && (
+                                        <Text style={styles.modificacionesCount}>
+                                          📝 {registro.historialModificaciones.length} modificación(es)
+                                        </Text>
+                                      )}
+                                    </View>
+                                  );
+                                })}
+
+                                <HistorialApuestas
+                                  registros={registrosApuesta}
+                                  nombreDe={(registro) => {
+                                    const usuarioData = typeof registro.usuario === 'string'
+                                      ? usuarios.find(u => u._id === registro.usuario)
+                                      : registro.usuario;
+                                    return usuarioData?.nombre || '???';
+                                  }}
+                                />
+                              </>
                             );
-                          })}
+                          })()}
                         </View>
                       )}
                     </View>
@@ -1940,63 +1896,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     opacity: 0.8,
   },
-  apuestasSemana: {
-    marginTop: 10,
-    backgroundColor: 'rgba(0,0,0,0.3)',
-    borderWidth: 3,
-    borderColor: MarioColors.brown,
-  },
-  apuestasSemanaTitle: {
-    backgroundColor: MarioColors.brown,
-    color: MarioColors.yellow,
+  seccionConteoTitle: {
+    backgroundColor: MarioColors.blue,
+    color: MarioColors.white,
     fontSize: 11,
     fontWeight: 'bold',
     paddingVertical: 6,
     paddingHorizontal: 8,
     letterSpacing: 1,
-  },
-  apuestaHistorialRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.2)',
-  },
-  apuestaHistorialInfo: {
-    flex: 1,
-  },
-  apuestaHistorialNombre: {
-    color: MarioColors.white,
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  apuestaHistorialDetalle: {
-    color: MarioColors.white,
-    fontSize: 10,
-    opacity: 0.75,
-    marginTop: 2,
-  },
-  apuestaHistorialValor: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    textAlign: 'right',
-  },
-  apuestaPositiva: {
-    color: MarioColors.green,
-  },
-  apuestaNegativa: {
-    color: MarioColors.red,
-  },
-  apuestasSemanaNota: {
-    color: MarioColors.white,
-    fontSize: 10,
-    opacity: 0.7,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-    lineHeight: 14,
+    marginTop: 4,
   },
   // Estilos del botón de historial
   historialButton: {
@@ -2084,23 +1992,6 @@ const styles = StyleSheet.create({
   registroNombre: {
     color: MarioColors.white,
     fontSize: 16,
-    fontWeight: 'bold',
-  },
-  registroApuestaItem: {
-    borderColor: MarioColors.blue,
-  },
-  registroApuestaBadge: {
-    color: MarioColors.blue,
-    fontSize: 10,
-    fontWeight: 'bold',
-    borderWidth: 2,
-    borderColor: MarioColors.blue,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    letterSpacing: 1,
-  },
-  registroApuestaValor: {
-    color: MarioColors.yellow,
     fontWeight: 'bold',
   },
   editarRegistroBtn: {
