@@ -2,6 +2,10 @@ const express = require('express');
 const router = express.Router();
 const { RegistroSemanal, Usuario } = require('../models');
 const requireAuth = require('../middleware/requireAuth');
+const {
+  filtroUltimasDosSemanas,
+  normalizarSemana,
+} = require('../services/semanaService');
 
 // GET /api/conteo-semanal - Obtener todos los registros
 router.get('/', async (req, res) => {
@@ -18,12 +22,7 @@ router.get('/', async (req, res) => {
 // GET /api/conteo-semanal/ultimas-dos-semanas - Obtener ultimas 2 semanas
 router.get('/ultimas-dos-semanas', async (req, res) => {
   try {
-    const dosSemanasAtras = new Date();
-    dosSemanasAtras.setDate(dosSemanasAtras.getDate() - 14);
-
-    const registros = await RegistroSemanal.find({
-      semana: { $gte: dosSemanasAtras }
-    })
+    const registros = await RegistroSemanal.find(filtroUltimasDosSemanas())
       .populate('usuario', 'nombre')
       .sort({ semana: -1 });
     res.json(registros);
@@ -37,10 +36,17 @@ router.post('/', requireAuth, async (req, res) => {
   try {
     const { usuarioId, semana, dojos, pendejos, mimidos, castitontos, chescos } = req.body;
 
+    const semanaNormalizada = normalizarSemana(semana);
+    if (!semanaNormalizada) {
+      return res.status(400).json({
+        message: 'La semana debe tener el formato AAAA-Snn (ej. 2026-S49)'
+      });
+    }
+
     // Crear registro semanal
     const registro = new RegistroSemanal({
       usuario: usuarioId,
-      semana: semana || new Date(),
+      semana: semanaNormalizada,
       dojos: dojos || 0,
       pendejos: pendejos || 0,
       mimidos: mimidos || 0,
@@ -76,10 +82,17 @@ router.post('/batch', requireAuth, async (req, res) => {
     const { semana, registros } = req.body;
     const resultados = [];
 
+    const semanaNormalizada = normalizarSemana(semana);
+    if (!semanaNormalizada) {
+      return res.status(400).json({
+        message: 'La semana debe tener el formato AAAA-Snn (ej. 2026-S49)'
+      });
+    }
+
     for (const reg of registros) {
       const registro = new RegistroSemanal({
         usuario: reg.usuarioId,
-        semana: semana || new Date(),
+        semana: semanaNormalizada,
         dojos: reg.dojos || 0,
         pendejos: reg.pendejos || 0,
         mimidos: reg.mimidos || 0,

@@ -7,6 +7,53 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-02 — B-03: filtro de "últimas 2 semanas" corregido (H-04 y H-11)
+
+**Tipo:** correctitud / datos
+**Motivo:** `GET /conteo-semanal/ultimas-dos-semanas` y `GET /tabla-global/resumen` comparaban
+`semana` (String `AAAA-Snn`) con un `Date`. MongoDB hace *type bracketing*: al no coincidir los
+tipos, la consulta devolvía **0 registros**. Consecuencias: el historial reciente aparecía vacío y la
+validación de "un dojo por semana" no encontraba registros.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `backend/src/services/semanaService.js` | **Nuevo.** `etiquetaSemana()` (misma regla que `conteo.tsx`), `ultimasDosSemanas()`, `filtroUltimasDosSemanas()` y `normalizarSemana()`. |
+| `backend/src/routes/conteoSemanal.js` | `ultimas-dos-semanas` usa el filtro por etiquetas. `POST /` y `POST /batch` validan la semana: vacía → semana actual; formato distinto de `AAAA-Snn` → **400** (H-11). |
+| `backend/src/routes/tablaGlobal.js` | `/resumen` usa el mismo filtro. |
+
+### Comportamiento
+
+- El filtro busca las etiquetas de **la semana actual y la anterior** (p. ej. `2026-S47`, `2026-S48`).
+- Los registros antiguos con `semana` en formato inválido se incluyen por `createdAt` dentro de los
+  últimos 14 días, para no perder historial mientras se normalizan.
+- Ya no se puede guardar una semana con formato ISO por accidente.
+
+### Verificación realizada
+
+```text
+node --check src/services/semanaService.js / conteoSemanal.js / tablaGlobal.js   → OK
+etiquetaSemana(2026-12-02) = 2026-S48 ; ultimasDosSemanas = [2026-S47, 2026-S48]
+normalizarSemana(undefined) = semana actual ; normalizarSemana(ISO) = null
+
+Contra la base real (solo lectura, 180 registros):
+  query ANTIGUA { semana: { $gte: Date } }  → 0 registros
+  query NUEVA                               → 4 registros (2026-S48)
+
+Backend local (PORT=3998) + API real:
+  login                                  → 200 (token ok)
+  GET /conteo-semanal/ultimas-dos-semanas → 200, 4 registros
+  GET /tabla-global/resumen              → 200, 4 usuarios con sumas de la semana
+  POST /conteo-semanal (semana ISO)      → 400 "La semana debe tener el formato AAAA-Snn"
+  POST /conteo-semanal/batch (semana mala) → 400 (sin escribir nada)
+```
+
+> No se probó en dispositivo (no aplica: sin cambios en mobile). `tabla.tsx` consume el resumen y
+> ahora recibe datos reales de las dos últimas semanas.
+
+---
+
 ## 2026-12-01 — Endurecer `.gitignore` y limpiar secretos del repositorio
 
 **Tipo:** seguridad / higiene de repositorio

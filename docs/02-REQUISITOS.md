@@ -24,8 +24,8 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RF-CON-02 | Semana automática | Alta | ✅ |
 | RF-CON-03 | Guardar conteo por lote | Alta | ✅ |
 | RF-CON-04 | Autorización al guardar | Alta | ✅ (validada en servidor) |
-| RF-CON-05 | Un dojo por semana | Alta | ⚠️ depende de H-04 |
-| RF-CON-06 | Historial 2 semanas | Media | ⚠️ defectuoso (H-04) |
+| RF-CON-05 | Un dojo por semana | Alta | ✅ (cliente) 2026-12-02 — falta validación en servidor (H-20) |
+| RF-CON-06 | Historial 2 semanas | Media | ✅ 2026-12-02 (H-04 resuelto) |
 | RF-CON-07 | Historial completo | Media | ✅ |
 | RF-CON-08 | Editar registro con auditoría | Alta | ✅ |
 | RF-CON-09 | Registro individual | Baja | ✅ |
@@ -105,7 +105,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | Requisito | Modelo | Ruta backend | Cliente móvil |
 |-----------|--------|--------------|---------------|
 | RF-USU-01..07 | `Usuario`, `RegistroSemanal` | `backend/src/routes/usuarios.js` | `mobile/services/api.ts` (USUARIOS), `conteo.tsx` |
-| RF-CON-01..10 | `RegistroSemanal`, `Usuario` | `backend/src/routes/conteoSemanal.js` | `app/(tabs)/conteo.tsx`, `components/FormularioPuntos.tsx` |
+| RF-CON-01..10 | `RegistroSemanal`, `Usuario` | `backend/src/routes/conteoSemanal.js`, `backend/src/services/semanaService.js` | `app/(tabs)/conteo.tsx`, `components/FormularioPuntos.tsx` |
 | RF-TAB-01..03 | `Usuario`, `RegistroSemanal` | `backend/src/routes/tablaGlobal.js` | `app/(tabs)/tabla.tsx` |
 | RF-BAN-01..07 | `Banco`, `Transaccion`, `Usuario` | `backend/src/routes/banco.js` | `app/(tabs)/banco.tsx`, `components/PasswordModal.tsx` |
 | RF-APU-01..06 | `Apuesta`, `Usuario` | `backend/src/routes/apuestas.js` | `app/(tabs)/minijuego.tsx`, `components/Ruleta.tsx` |
@@ -128,7 +128,7 @@ Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
 |----|-------|------------------------|----------|
 | B-01 | ~~**Mover autenticación al backend.**~~ **Hecho (2026-12-01):** `POST /api/auth/login` valida `APP_PASSWORD`, emite token HMAC firmado (12 h) y las mutaciones sensibles exigen `Authorization: Bearer`. La contraseña ya no está en el bundle. | Sin token válido, `POST/PUT` sensibles responden 401. La contraseña no aparece en el código cliente. | `backend/src/routes/auth.js`, `backend/src/middleware/requireAuth.js`, `mobile/components/PasswordModal.tsx`, `mobile/services/api.ts` |
 | B-02 | ~~**Validar propiedad/roles** en operaciones sensibles (pagos, gastos, edición histórica, apuestas).~~ **Hecho (2026-12-01):** todas las mutaciones exigen token; en la app los flujos sensibles piden la contraseña una sola vez por sesión (`useAuthGate`). | Sin token, `POST/PUT/DELETE` responden 401. Solo `GET` es público. | `backend/src/middleware/requireAuth.js`, `mobile/hooks/useAuthGate.ts` |
-| B-03 | **Corregir filtro de semanas (H-04).** Añadir `fechaInicio` (Date) a `RegistroSemanal` o comparar por string correctamente. | `GET /conteo-semanal/ultimas-dos-semanas` devuelve registros reales de las últimas 2 semanas. | `backend/src/models/RegistroSemanal.js`, `conteoSemanal.js`, `tablaGlobal.js` |
+| B-03 | ~~**Corregir filtro de semanas (H-04).**~~ **Hecho (2026-12-02):** `semanaService.js` calcula las etiquetas `AAAA-Snn` de esta semana y la anterior; `GET /conteo-semanal/ultimas-dos-semanas` y `GET /tabla-global/resumen` filtran por ellas (con fallback por fecha para datos antiguos). `POST /conteo-semanal[/batch]` valida el formato (H-11). | `ultimas-dos-semanas` devuelve los registros reales de las 2 últimas semanas (verificado: antes 0, ahora 4). | `backend/src/services/semanaService.js`, `conteoSemanal.js`, `tablaGlobal.js` |
 | B-04 | **Validar saldo en apuestas.** No permitir que un perdedor quede negativo (o definir política). | Resolver con saldo insuficiente → 400 o recorte controlado. | `backend/src/routes/apuestas.js` |
 | B-05 | **Cascada/soft-delete al eliminar usuario.** Resolver registros, transacciones, highscores y apuestas huérfanas. | Borrar usuario no deja referencias colgantes. | `backend/src/routes/usuarios.js` |
 | B-06 | **Persistir fotos fuera del disco efímero** (S3/Cloudinary) o documentar la limitación. | Las fotos sobreviven redespliegues. | `backend/src/routes/usuarios.js`, config storage. |

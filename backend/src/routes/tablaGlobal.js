@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const XLSX = require('xlsx');
 const { Usuario, RegistroSemanal } = require('../models');
+const { filtroUltimasDosSemanas } = require('../services/semanaService');
 
 // GET /api/tabla-global - Obtener tabla con todos los usuarios
 router.get('/', async (req, res) => {
@@ -16,13 +17,9 @@ router.get('/', async (req, res) => {
 // GET /api/tabla-global/resumen - Obtener resumen ultimas 2 semanas
 router.get('/resumen', async (req, res) => {
   try {
-    const dosSemanasAtras = new Date();
-    dosSemanasAtras.setDate(dosSemanasAtras.getDate() - 14);
-
     const usuarios = await Usuario.find().sort({ nombre: 1 });
-    const registros = await RegistroSemanal.find({
-      semana: { $gte: dosSemanasAtras }
-    }).populate('usuario', 'nombre');
+    const registros = await RegistroSemanal.find(filtroUltimasDosSemanas())
+      .populate('usuario', 'nombre');
 
     // Agrupar registros por usuario
     const resumen = usuarios.map(usuario => {

@@ -155,9 +155,12 @@ Todos los registros (populate `usuario.nombre`), orden `semana` desc.
 **200** → `RegistroSemanal[]`.
 
 ### `GET /api/conteo-semanal/ultimas-dos-semanas`
-Registros con `semana >= (hoy − 14 días)`.
-> ⚠️ Implementación defectuosa: compara `String` con `Date` (ver H-04).
-**200** → `RegistroSemanal[]` (probablemente vacío).
+Registros de la **semana actual y la anterior** (etiquetas `AAAA-Snn`, no ISO), orden `semana` desc.
+**200** → `RegistroSemanal[]`.
+
+> La semana se calcula igual que en la app (`conteo.tsx`) mediante
+> `backend/src/services/semanaService.js`. Si la base tiene registros antiguos con `semana` en
+> formato inválido, se incluyen por `createdAt` dentro de los últimos 14 días (H-04 y H-11 resueltos).
 
 ### `POST /api/conteo-semanal`
 Registra un conteo y actualiza los totales del usuario.
@@ -165,7 +168,9 @@ Registra un conteo y actualiza los totales del usuario.
 ```json
 { "usuarioId": "65f...", "semana": "2025-S49", "dojos": 1, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 2 }
 ```
-**201** → registro populado. **400** → error.
+`semana` es opcional: si falta se usa la semana actual; si viene con formato distinto de `AAAA-Snn`
+responde **400** (`La semana debe tener el formato AAAA-Snn`).
+**201** → registro populado. **400** → error de validación. **401** → sin token.
 
 ### `POST /api/conteo-semanal/batch`
 Registra varios conteos y actualiza cada usuario.
@@ -179,7 +184,7 @@ Registra varios conteos y actualiza cada usuario.
   ]
 }
 ```
-**201** → `RegistroSemanal[]`. **400** → error.
+**201** → `RegistroSemanal[]`. **400** → semana inválida (mismo formato `AAAA-Snn`) o error. **401** → sin token.
 
 ### `GET /api/conteo-semanal/historial`
 Historial completo agrupado por semana, orden desc.

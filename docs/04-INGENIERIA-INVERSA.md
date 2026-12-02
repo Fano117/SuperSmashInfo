@@ -20,7 +20,11 @@ SuperSmash_info/
 │       ├── config/
 │       │   └── database.js   # conexión Mongoose
 │       ├── middleware/
-│       │   └── errorHandler.js
+│       │   ├── errorHandler.js
+│       │   └── requireAuth.js    # exige Authorization: Bearer en mutaciones
+│       ├── services/
+│       │   ├── authService.js    # APP_PASSWORD + tokens HMAC (12 h)
+│       │   └── semanaService.js  # semana AAAA-Snn + filtro últimas 2 semanas
 │       ├── models/           # 7 modelos Mongoose
 │       │   ├── index.js
 │       │   ├── Usuario.js
@@ -30,8 +34,9 @@ SuperSmash_info/
 │       │   ├── Apuesta.js
 │       │   ├── Highscore.js
 │       │   └── DojoRifa.js
-│       └── routes/           # 7 grupos de rutas
+│       └── routes/           # 8 grupos de rutas
 │           ├── index.js
+│           ├── auth.js
 │           ├── usuarios.js
 │           ├── conteoSemanal.js
 │           ├── banco.js
@@ -256,14 +261,14 @@ Otros estados viven por pantalla (p. ej. `puntosUsuarios`, `historialSemanas`, `
 
 | ID | Hallazgo | Evidencia | Impacto |
 |----|----------|-----------|---------|
-| **H-04** | Filtro de semanas compara `String` (`semana`) con `Date`. | `conteoSemanal.js` y `tablaGlobal.js`: `semana: { $gte: dosSemanasAtras }`. | "Últimas 2 semanas" puede venir vacío → historial reciente y validación de dojos fallan. |
+| **H-04** | ~~Filtro de semanas compara `String` (`semana`) con `Date`.~~ | **Resuelto 2026-12-02:** `semanaService.filtroUltimasDosSemanas()` compara etiquetas `AAAA-Snn` y añade fallback por `createdAt` para registros antiguos. `conteoSemanal.js` y `tablaGlobal.js` lo usan (ver `06-CAMBIOS.md`). | "Últimas 2 semanas" ya devuelve datos reales (antes: 0 registros). |
 | **H-05** | ~~`jugadorActivo` nunca se asigna; los juegos no guardan highscores desde la pestaña.~~ | **Resuelto 2026-12-01**: `minijuego.tsx` incluye un selector "Jugador para récords" que asigna `jugadorActivo` (ver `06-CAMBIOS.md`). | RF-HSC-03 ya se dispara desde la pantalla. |
 | **H-06** | Puntos y deudas con read-modify-save (no atómico). | `conteoSemanal.js` (`usuario.dojos += ...; save()`), `apuestas.js`. | Condiciones de carrera; pérdida de actualizaciones. |
 | **H-07** | Apuestas sin validar saldo → puntos pueden quedar negativos. | `apuestas.js` resta sin comprobar. | Integridad del juego. |
 | **H-08** | `errorHandler` global casi no se usa; cada ruta hace `try/catch` propio. | Rutas devuelven `res.status(...)` directamente. | Inconsistencia de errores. |
 | **H-09** | `express-validator` declarado pero sin uso. | `backend/package.json`. | Dependencia muerta; sin validación formal. |
 | **H-10** | Semana ISO aproximada: `Math.ceil((díasDelAño+1)/7)`. | `conteo.tsx`. | Desfase en bordes de año/semana. |
-| **H-11** | `RegistroSemanal.semana` puede recibir `new Date()` (cast a string) si no se envía. | `conteoSemanal.js`. | Datos con formato inconsistente. |
+| **H-11** | ~~`RegistroSemanal.semana` puede recibir `new Date()` (cast a string) si no se envía.~~ | **Resuelto 2026-12-02:** `normalizarSemana()` usa la semana actual si falta y responde **400** si el formato no es `AAAA-Snn` (ver `06-CAMBIOS.md`). | Los registros nuevos siempre tienen formato consistente. |
 | **H-12** | El total se calcula en backend (virtual) y **también** en cliente (`tabla.tsx`). | Duplicación de `RN-01`. | Riesgo de divergencia si cambia la regla. |
 | **H-13** | `tabla-global/exportar` repite la misma columna (`ACTUAL` = `TOTAL`). | `tablaGlobal.js` líneas 74-83. | Reporte engañoso. |
 | **H-14** | `Banco` singleton sin `_id` fijo. | `banco.js` usa `findOne()`. | Riesgo de múltiples documentos. |
