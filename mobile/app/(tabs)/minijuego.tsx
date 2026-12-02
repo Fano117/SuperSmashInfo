@@ -8,10 +8,33 @@ import Ruleta from '@/components/Ruleta';
 import PasswordModal from '@/components/PasswordModal';
 import { useAuthGate } from '@/hooks/useAuthGate';
 import { SnakeGame, FlappyYoshi, TetrisGame, PacManGame } from '@/components/games';
-import { crearApuesta, resolverApuesta } from '@/services/api';
+import { crearApuesta, resolverApuesta, cancelarApuesta } from '@/services/api';
 import { TipoPunto } from '@/types';
 
 type ModoRuleta = 'numeros' | 'integrantes';
+
+interface ResultadoApuesta {
+  nombre: string;
+  tipoPunto: TipoPunto;
+  cantidad: number;
+  participantes: number;
+  premio: number;
+  esPuntoBueno: boolean;
+}
+
+/** Acepta coma o punto decimal (0,5 / 0.5). Devuelve NaN si no es número. */
+const parseCantidad = (texto: string): number => {
+  const limpio = texto.replace(',', '.').trim();
+  if (limpio === '') return NaN;
+  const valor = Number(limpio);
+  return Number.isFinite(valor) ? valor : NaN;
+};
+
+/** Muestra hasta 2 decimales sin ruido de coma flotante (0.30000000004 → 0.3). */
+const formatearPuntos = (valor: number): string => {
+  if (!Number.isFinite(valor)) return '0';
+  return Number(valor.toFixed(2)).toString();
+};
 
 export default function MinijuegoScreen() {
   const { usuarios, loading, refreshUsuarios } = useApp();
@@ -24,6 +47,8 @@ export default function MinijuegoScreen() {
   const [apuestaId, setApuestaId] = useState<string | null>(null);
   const [ganadorSeleccionado, setGanadorSeleccionado] = useState<string | null>(null);
   const [procesando, setProcesando] = useState(false);
+  const [cancelando, setCancelando] = useState(false);
+  const [resultadoApuesta, setResultadoApuesta] = useState<ResultadoApuesta | null>(null);
   const [showSnake, setShowSnake] = useState(false);
   const [showFlappy, setShowFlappy] = useState(false);
   const [showTetris, setShowTetris] = useState(false);
@@ -32,6 +57,9 @@ export default function MinijuegoScreen() {
   // Guardar un récord es una escritura en el servidor: exige autorización
   const authRecords = useAuthGate();
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Evitan que un doble disparo del modal cree/resuelva la apuesta dos veces
+  const creandoApuestaRef = useRef(false);
+  const resolviendoApuestaRef = useRef(false);
 
   // Estado para modal de contraseña
   const [showPasswordModal, setShowPasswordModal] = useState(false);
@@ -40,6 +68,28 @@ export default function MinijuegoScreen() {
   const opciones = modo === 'numeros'
     ? Array.from({ length: numCampos }, (_, i) => (i + 1).toString())
     : usuarios.map(u => u.nombre);
+
+  // --- Apuestas -------------------------------------------------------------
+  // Con dojos el elegido es el GANADOR; con el resto de puntos es el PERDEDOR
+  // (recibe el pozo de puntos "malos"). La aritmética es la misma en ambos casos.
+  const esPuntoBueno = tipoPunto === 'dojos';
+  const objetivoLabel = esPuntoBueno ? 'GANADOR' : 'PERDEDOR';
+  const cantidadNumero = parseCantidad(cantidad);
+  const cantidadValida = Number.isFinite(cantidadNumero) && cantidadNumero > 0;
+  const pozo = cantidadValida ? cantidadNumero * participantesSeleccionados.length : 0;
+  const premioNeto = cantidadValida
+    ? cantidadNumero * Math.max(participantesSeleccionados.length - 1, 0)
+    : 0;
+  const participantesSinSaldo = participantesSeleccionados.flatMap((id) => {
+    const usuario = usuarios.find(u => u._id === id);
+    if (!usuario) return [];
+    return (usuario[tipoPunto] || 0) < cantidadNumero ? [usuario.nombre] : [];
+  });
+  const puedeCrearApuesta =
+    participantesSeleccionados.length >= 2 &&
+    cantidadValida &&
+    participantesSinSaldo.length === 0 &&
+    !procesando;
 
   const toggleParticipante = (usuarioId: string) => {
     if (participantesSeleccionados.includes(usuarioId)) {
@@ -55,8 +105,16 @@ export default function MinijuegoScreen() {
       return;
     }
 
-    if (!cantidad || parseFloat(cantidad) <= 0) {
-      Alert.alert('⚠️ ATENCION', 'Ingresa una cantidad valida');
+    if (!cantidadValida) {
+      Alert.alert('⚠️ ATENCION', 'Ingresa una cantidad válida (mayor que 0)');
+      return;
+    }
+
+    if (participantesSinSaldo.length > 0) {
+      Alert.alert(
+        '⚠️ SALDO INSUFICIENTE',
+        `${participantesSinSaldo.join(', ')} no tiene${participantesSinSaldo.length === 1 ? '' : 'n'} ${cantidadNumero} ${CategoryLabels[tipoPunto].toLowerCase()}. Solo se puede apostar con puntos existentes.`
+      );
       return;
     }
 
@@ -65,14 +123,18 @@ export default function MinijuegoScreen() {
   };
 
   const handleCrearApuestaConfirmado = async () => {
+    if (creandoApuestaRef.current) return;
+    creandoApuestaRef.current = true;
+
     try {
       setProcesando(true);
-      const apuesta = await crearApuesta(participantesSeleccionados, tipoPunto, parseFloat(cantidad));
+      const apuesta = await crearApuesta(participantesSeleccionados, tipoPunto, cantidadNumero);
       setApuestaId(apuesta._id);
-      Alert.alert('✅ APUESTA CREADA', 'Selecciona el ganador!');
+      setResultadoApuesta(null);
     } catch (error) {
       Alert.alert('❌ ERROR', error instanceof Error ? error.message : 'Error al crear apuesta');
     } finally {
+      creandoApuestaRef.current = false;
       setProcesando(false);
     }
   };
@@ -93,7 +155,7 @@ export default function MinijuegoScreen() {
 
   const handleResolverApuesta = () => {
     if (!apuestaId || !ganadorSeleccionado) {
-      Alert.alert('⚠️ ATENCION', 'Selecciona un ganador');
+      Alert.alert('⚠️ ATENCION', `Selecciona un ${objetivoLabel.toLowerCase()}`);
       return;
     }
 
@@ -103,21 +165,30 @@ export default function MinijuegoScreen() {
 
   const confirmarResolverApuesta = async () => {
     if (!apuestaId || !ganadorSeleccionado) return;
+    if (resolviendoApuestaRef.current) return;
+    resolviendoApuestaRef.current = true;
 
     try {
       setProcesando(true);
+      const ganador = usuarios.find(u => u._id === ganadorSeleccionado);
+      const premio = cantidadNumero * (participantesSeleccionados.length - 1);
+
       await resolverApuesta(apuestaId, ganadorSeleccionado);
       await refreshUsuarios();
 
-      const ganador = usuarios.find(u => u._id === ganadorSeleccionado);
-      Alert.alert(
-        '🏆 WINNER!',
-        `${ganador?.nombre} ha ganado ${cantidad} ${CategoryLabels[tipoPunto]}!`,
-        [{ text: 'OK', onPress: resetApuesta }]
-      );
+      setResultadoApuesta({
+        nombre: ganador?.nombre ?? 'Jugador',
+        tipoPunto,
+        cantidad: cantidadNumero,
+        participantes: participantesSeleccionados.length,
+        premio,
+        esPuntoBueno,
+      });
+      resetApuesta();
     } catch (error) {
       Alert.alert('❌ ERROR', error instanceof Error ? error.message : 'Error al resolver apuesta');
     } finally {
+      resolviendoApuestaRef.current = false;
       setProcesando(false);
     }
   };
@@ -126,6 +197,33 @@ export default function MinijuegoScreen() {
     setApuestaId(null);
     setGanadorSeleccionado(null);
     setParticipantesSeleccionados([]);
+  };
+
+  const confirmarCancelarApuesta = async () => {
+    if (!apuestaId) return;
+
+    try {
+      setCancelando(true);
+      await cancelarApuesta(apuestaId);
+      resetApuesta();
+      setResultadoApuesta(null);
+    } catch (error) {
+      Alert.alert('❌ ERROR', error instanceof Error ? error.message : 'Error al cancelar apuesta');
+    } finally {
+      setCancelando(false);
+    }
+  };
+
+  const handleCancelarApuesta = () => {
+    if (!apuestaId) return;
+    Alert.alert(
+      '¿CANCELAR APUESTA?',
+      'No se moverá ningún punto. La apuesta quedará anulada.',
+      [
+        { text: 'VOLVER', style: 'cancel' },
+        { text: 'CANCELAR', style: 'destructive', onPress: confirmarCancelarApuesta },
+      ]
+    );
   };
 
   if (loading) {
@@ -263,23 +361,54 @@ export default function MinijuegoScreen() {
         <TetrisGame visible={showTetris} onClose={() => setShowTetris(false)} usuarioId={jugadorActivo || undefined} />
         <PacManGame visible={showPacman} onClose={() => setShowPacman(false)} usuarioId={jugadorActivo || undefined} />
 
+        {/* Resultado de la última apuesta (feedback en pantalla) */}
+        {resultadoApuesta && !apuestaId && (
+          <SmashCard style={styles.card}>
+            <Text style={styles.sectionTitle}>✅ APUESTA RESUELTA</Text>
+            <Text style={styles.resultadoApuestaNombre}>{resultadoApuesta.nombre}</Text>
+            <Text style={styles.resultadoApuestaTexto}>
+              {resultadoApuesta.esPuntoBueno
+                ? `Ganó +${formatearPuntos(resultadoApuesta.premio)} ${CategoryLabels[resultadoApuesta.tipoPunto]} (neto)`
+                : `Perdió la apuesta y recibió +${formatearPuntos(resultadoApuesta.premio)} ${CategoryLabels[resultadoApuesta.tipoPunto]}`}
+            </Text>
+            <Text style={styles.apuestaInfoSub}>
+              {resultadoApuesta.participantes} jugadores apostaron{' '}
+              {formatearPuntos(resultadoApuesta.cantidad)} cada uno.{' '}
+              {resultadoApuesta.esPuntoBueno
+                ? `Cada perdedor aportó ${formatearPuntos(resultadoApuesta.cantidad)}.`
+                : `A los demás se les descontaron ${formatearPuntos(resultadoApuesta.cantidad)}.`}
+            </Text>
+            <SmashButton
+              title="NUEVA APUESTA"
+              onPress={() => setResultadoApuesta(null)}
+              variant="accent"
+              fullWidth
+            />
+          </SmashCard>
+        )}
+
         {/* Configurar Apuesta */}
         <SmashCard style={styles.card}>
           <Text style={styles.sectionTitle}>⚔️ APUESTAS</Text>
 
           {!apuestaId ? (
             <>
-              <Text style={styles.label}>PARTICIPANTES (puntos {CategoryLabels[tipoPunto]}):</Text>
+              <Text style={styles.label}>PARTICIPANTES (saldo de {CategoryLabels[tipoPunto]}):</Text>
               <View style={styles.participantesContainer}>
-                {usuarios.map(usuario => (
-                  <SmashButton
-                    key={usuario._id}
-                    title={`${usuario.nombre} (${usuario[tipoPunto] || 0})`}
-                    onPress={() => toggleParticipante(usuario._id)}
-                    variant={participantesSeleccionados.includes(usuario._id) ? 'accent' : 'secondary'}
-                    style={styles.participanteButton}
-                  />
-                ))}
+                {usuarios.map(usuario => {
+                  const seleccionado = participantesSeleccionados.includes(usuario._id);
+                  const saldo = usuario[tipoPunto] || 0;
+                  const insuficiente = cantidadValida && saldo < cantidadNumero;
+                  return (
+                    <SmashButton
+                      key={usuario._id}
+                      title={`${usuario.nombre} (${formatearPuntos(saldo)})${insuficiente ? ' ⚠' : ''}`}
+                      onPress={() => toggleParticipante(usuario._id)}
+                      variant={seleccionado ? 'accent' : 'secondary'}
+                      style={styles.participanteButton}
+                    />
+                  );
+                })}
               </View>
 
               <Text style={styles.label}>TIPO DE PUNTO:</Text>
@@ -295,40 +424,72 @@ export default function MinijuegoScreen() {
                 ))}
               </View>
 
-              <Text style={styles.label}>CANTIDAD:</Text>
+              <Text style={styles.apuestaHint}>
+                {esPuntoBueno
+                  ? 'Con DOJOS el jugador elegido es el GANADOR y se lleva el pozo.'
+                  : `Con ${CategoryLabels[tipoPunto]} el jugador elegido es el PERDEDOR y recibe el pozo.`}
+              </Text>
+
+              <Text style={styles.label}>CANTIDAD POR JUGADOR:</Text>
               <TextInput
                 style={styles.input}
                 value={cantidad}
-                onChangeText={setCantidad}
-                placeholder="10"
+                onChangeText={(valor) => setCantidad(valor.replace(',', '.'))}
+                placeholder="0.5"
                 placeholderTextColor={SmashColors.textDark}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
               />
 
+              {cantidadValida && participantesSinSaldo.length > 0 && (
+                <Text style={styles.warningText}>
+                  Sin saldo suficiente: {participantesSinSaldo.join(', ')}. Baja la cantidad o quita a ese jugador.
+                </Text>
+              )}
+
+              {participantesSeleccionados.length >= 2 && cantidadValida && (
+                <View style={styles.pozoBox}>
+                  <Text style={styles.pozoTitle}>
+                    POZO: {formatearPuntos(pozo)} {CategoryLabels[tipoPunto]}
+                  </Text>
+                  <Text style={styles.pozoSub}>
+                    Cada uno aporta {formatearPuntos(cantidadNumero)}. El {objetivoLabel.toLowerCase()} recibe{' '}
+                    {formatearPuntos(premioNeto)}.
+                  </Text>
+                  <Text style={styles.pozoSub}>
+                    Solo se apuesta con los puntos que ya tiene cada jugador.
+                  </Text>
+                </View>
+              )}
+
               <SmashButton
-                title={procesando ? "CREANDO..." : " CREAR APUESTA"}
+                title={procesando ? "CREANDO..." : "🎲 CREAR APUESTA"}
                 onPress={handleCrearApuesta}
                 variant="accent"
                 fullWidth
-                disabled={procesando}
+                disabled={!puedeCrearApuesta}
               />
             </>
           ) : (
             <>
               <View style={styles.apuestaInfo}>
                 <Text style={styles.apuestaInfoText}>
-                  {participantesSeleccionados.length} jugadores × {cantidad} {CategoryLabels[tipoPunto]}
+                  {participantesSeleccionados.length} jugadores × {formatearPuntos(cantidadNumero)}{' '}
+                  {CategoryLabels[tipoPunto]}
+                </Text>
+                <Text style={styles.apuestaInfoSub}>
+                  Pozo: {formatearPuntos(pozo)} {CategoryLabels[tipoPunto]} · El{' '}
+                  {objetivoLabel.toLowerCase()} recibe {formatearPuntos(premioNeto)}
                 </Text>
               </View>
 
-              <Text style={styles.label}>SELECCIONA EL GANADOR:</Text>
+              <Text style={styles.label}>SELECCIONA EL {objetivoLabel}:</Text>
               <View style={styles.participantesContainer}>
                 {participantesSeleccionados.map(id => {
                   const usuario = usuarios.find(u => u._id === id);
                   return (
                     <SmashButton
                       key={id}
-                      title={`🏆 ${usuario?.nombre}`}
+                      title={`${esPuntoBueno ? '🏆' : '💀'} ${usuario?.nombre}`}
                       onPress={() => setGanadorSeleccionado(id)}
                       variant={ganadorSeleccionado === id ? 'fire' : 'secondary'}
                       style={styles.participanteButton}
@@ -338,7 +499,7 @@ export default function MinijuegoScreen() {
               </View>
 
               <SmashButton
-                title={procesando ? "RESOLVIENDO..." : "✅ CONFIRMAR GANADOR"}
+                title={procesando ? "RESOLVIENDO..." : `✅ CONFIRMAR ${objetivoLabel}`}
                 onPress={handleResolverApuesta}
                 variant="accent"
                 fullWidth
@@ -347,10 +508,11 @@ export default function MinijuegoScreen() {
               />
 
               <SmashButton
-                title="❌ CANCELAR APUESTA"
-                onPress={resetApuesta}
+                title={cancelando ? "CANCELANDO..." : "❌ CANCELAR APUESTA"}
+                onPress={handleCancelarApuesta}
                 variant="secondary"
                 fullWidth
+                disabled={cancelando || procesando}
               />
             </>
           )}
@@ -532,6 +694,57 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: 'bold',
     color: SmashColors.text,
+  },
+  apuestaInfoSub: {
+    fontSize: 12,
+    color: SmashColors.textDark,
+    marginTop: SmashSpacing.xs,
+    textAlign: 'center',
+  },
+  apuestaHint: {
+    fontSize: 12,
+    color: SmashColors.textDark,
+    marginBottom: SmashSpacing.md,
+    lineHeight: 18,
+  },
+  warningText: {
+    fontSize: 12,
+    color: SmashColors.accent,
+    fontWeight: 'bold',
+    marginBottom: SmashSpacing.md,
+    lineHeight: 18,
+  },
+  pozoBox: {
+    backgroundColor: SmashColors.secondary,
+    borderWidth: 3,
+    borderColor: SmashColors.dojos,
+    padding: SmashSpacing.md,
+    marginBottom: SmashSpacing.md,
+  },
+  pozoTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: SmashColors.dojos,
+    marginBottom: SmashSpacing.xs,
+  },
+  pozoSub: {
+    fontSize: 12,
+    color: SmashColors.text,
+    lineHeight: 18,
+  },
+  resultadoApuestaNombre: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: SmashColors.dojos,
+    marginBottom: SmashSpacing.xs,
+    textAlign: 'center',
+  },
+  resultadoApuestaTexto: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: SmashColors.text,
+    marginBottom: SmashSpacing.md,
+    textAlign: 'center',
   },
   confirmarButton: {
     marginBottom: SmashSpacing.sm,

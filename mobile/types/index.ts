@@ -50,6 +50,10 @@ export interface RegistroSemanal {
   _id: string;
   usuario: Usuario | string;
   semana: string;
+  /** `conteo` = captura normal; `apuesta` = movimiento generado al resolver una apuesta. */
+  origen?: 'conteo' | 'apuesta';
+  apuesta?: string | null;
+  detalle?: string;
   dojos: number;
   pendejos: number;
   mimidos: number;
@@ -82,8 +86,11 @@ export interface Apuesta {
   participantes: (Usuario | string)[];
   tipoPunto: TipoPunto;
   cantidad: number;
+  semana?: string;
   ganador?: Usuario | string;
   estado: 'pendiente' | 'resuelta' | 'cancelada';
+  cambios?: { usuario: Usuario | string; delta: number }[];
+  resueltaEn?: string;
   createdAt?: string;
   updatedAt?: string;
 }

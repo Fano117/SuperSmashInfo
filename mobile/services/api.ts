@@ -7,7 +7,8 @@ import {
   Apuesta,
   ConteoSemanalInput,
   PuntosDelta,
-  ResumenUsuario
+  ResumenUsuario,
+  TipoPunto
 } from '../types';
 import Constants from 'expo-constants';
 
@@ -369,7 +370,7 @@ export const getHistorialApuestas = (): Promise<Apuesta[]> => {
 
 export const crearApuesta = (
   participantes: string[],
-  tipoPunto: string,
+  tipoPunto: TipoPunto,
   cantidad: number
 ): Promise<Apuesta> => {
   return fetchApi<Apuesta>('/apuestas', {
