@@ -3,10 +3,10 @@ const mongoose = require('mongoose');
 const { Usuario, Banco } = require('../models');
 
 const USUARIOS_INICIALES = [
-  { nombre: 'CHINO', dojos: 0, pendejos: 0, mimidos: 0, castitontos: 0, chescos: 0, deuda: 0 },
-  { nombre: 'M.N', dojos: 0, pendejos: 0, mimidos: 0, castitontos: 0, chescos: 0, deuda: 0 },
-  { nombre: 'M.B', dojos: 0, pendejos: 0, mimidos: 0, castitontos: 0, chescos: 0, deuda: 0 },
-  { nombre: 'FANO', dojos: 0, pendejos: 0, mimidos: 0, castitontos: 0, chescos: 0, deuda: 0 },
+  { nombre: 'Fano', dojos: 0, pendejos: 0, mimidos: 0, castitontos: 0, chescos: 0, deuda: 0 },
+  { nombre: 'Chino', dojos: 0, pendejos: 0, mimidos: 0, castitontos: 0, chescos: 0, deuda: 0 },
+  { nombre: 'MikeyN', dojos: 0, pendejos: 0, mimidos: 0, castitontos: 0, chescos: 0, deuda: 0 },
+  { nombre: 'MikeyB', dojos: 0, pendejos: 0, mimidos: 0, castitontos: 0, chescos: 0, deuda: 0 },
 ];
 
 async function seed() {

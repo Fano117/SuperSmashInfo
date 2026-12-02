@@ -7,7 +7,7 @@ const { filtroUltimasDosSemanas } = require('../services/semanaService');
 // GET /api/tabla-global - Obtener tabla con todos los usuarios
 router.get('/', async (req, res) => {
   try {
-    const usuarios = await Usuario.find().sort({ nombre: 1 });
+    const usuarios = await Usuario.find({ activo: { $ne: false } }).sort({ nombre: 1 });
     res.json(usuarios);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -17,14 +17,14 @@ router.get('/', async (req, res) => {
 // GET /api/tabla-global/resumen - Obtener resumen ultimas 2 semanas
 router.get('/resumen', async (req, res) => {
   try {
-    const usuarios = await Usuario.find().sort({ nombre: 1 });
+    const usuarios = await Usuario.find({ activo: { $ne: false } }).sort({ nombre: 1 });
     const registros = await RegistroSemanal.find(filtroUltimasDosSemanas())
       .populate('usuario', 'nombre');
 
-    // Agrupar registros por usuario
+    // Agrupar registros por usuario (se ignoran referencias huérfanas antiguas)
     const resumen = usuarios.map(usuario => {
       const registrosUsuario = registros.filter(
-        r => r.usuario._id.toString() === usuario._id.toString()
+        r => r.usuario && r.usuario._id.toString() === usuario._id.toString()
       );
 
       const sumaReciente = registrosUsuario.reduce((acc, r) => ({
@@ -58,7 +58,7 @@ router.get('/resumen', async (req, res) => {
 // GET /api/tabla-global/exportar - Exportar a Excel
 router.get('/exportar', async (req, res) => {
   try {
-    const usuarios = await Usuario.find().sort({ nombre: 1 });
+    const usuarios = await Usuario.find({ activo: { $ne: false } }).sort({ nombre: 1 });
 
     // Crear datos para Excel
     const data = [

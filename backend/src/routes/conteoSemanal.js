@@ -1,11 +1,18 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const { RegistroSemanal, Usuario } = require('../models');
 const requireAuth = require('../middleware/requireAuth');
 const {
   filtroUltimasDosSemanas,
   normalizarSemana,
 } = require('../services/semanaService');
+
+/** Devuelve el jugador si existe y está activo; null si no se puede usar. */
+const buscarJugadorActivo = async (usuarioId) => {
+  if (!mongoose.isValidObjectId(usuarioId)) return null;
+  return Usuario.findOne({ _id: usuarioId, activo: { $ne: false } }).select('nombre');
+};
 
 // GET /api/conteo-semanal - Obtener todos los registros
 router.get('/', async (req, res) => {
@@ -41,6 +48,11 @@ router.post('/', requireAuth, async (req, res) => {
       return res.status(400).json({
         message: 'La semana debe tener el formato AAAA-Snn (ej. 2026-S49)'
       });
+    }
+
+    const jugador = await buscarJugadorActivo(usuarioId);
+    if (!jugador) {
+      return res.status(400).json({ message: 'Jugador no encontrado o eliminado' });
     }
 
     // Crear registro semanal
@@ -88,6 +100,21 @@ router.post('/batch', requireAuth, async (req, res) => {
       return res.status(400).json({
         message: 'La semana debe tener el formato AAAA-Snn (ej. 2026-S49)'
       });
+    }
+
+    if (!Array.isArray(registros) || registros.length === 0) {
+      return res.status(400).json({ message: 'No hay registros para guardar' });
+    }
+
+    // Validar todos antes de escribir: si uno es inválido o está eliminado,
+    // no se guarda ninguno y los totales no quedan a medias.
+    for (const reg of registros) {
+      const jugador = await buscarJugadorActivo(reg.usuarioId);
+      if (!jugador) {
+        return res.status(400).json({
+          message: `Jugador no encontrado o eliminado: ${reg.usuarioId}`
+        });
+      }
     }
 
     for (const reg of registros) {

@@ -83,7 +83,7 @@ router.post('/', requireAuth, async (req, res) => {
     }
 
     // Solo se apuesta con puntos existentes: todos deben cubrir la cantidad.
-    const usuarios = await Usuario.find({ _id: { $in: idsUnicos } })
+    const usuarios = await Usuario.find({ _id: { $in: idsUnicos }, activo: { $ne: false } })
       .select('nombre dojos pendejos mimidos castitontos chescos');
 
     if (usuarios.length !== idsUnicos.length) {

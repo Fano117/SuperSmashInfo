@@ -38,6 +38,12 @@ const usuarioSchema = new mongoose.Schema({
   fotoUrl: {
     type: String,
     default: null
+  },
+  // Borrado lógico: el jugador desaparece de las listas pero conserva su historial
+  // (registros semanales, apuestas resueltas y highscores siguen apuntando a él).
+  activo: {
+    type: Boolean,
+    default: true
   }
 }, {
   timestamps: true

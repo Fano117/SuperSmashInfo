@@ -1,10 +1,15 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const { Usuario, RegistroSemanal } = require('../models');
+const { Usuario, RegistroSemanal, Apuesta } = require('../models');
 const requireAuth = require('../middleware/requireAuth');
+
+// Los jugadores "eliminados" son borrado lógico (activo: false): no se listan
+// pero su historial sigue resolviendo referencias.
+const SOLO_ACTIVOS = { activo: { $ne: false } };
 
 // Configurar almacenamiento de multer para fotos de perfil
 const storage = multer.diskStorage({
@@ -38,10 +43,10 @@ const upload = multer({
   }
 });
 
-// GET /api/usuarios - Obtener todos los usuarios
+// GET /api/usuarios - Obtener todos los usuarios activos
 router.get('/', async (req, res) => {
   try {
-    const usuarios = await Usuario.find().sort({ nombre: 1 });
+    const usuarios = await Usuario.find(SOLO_ACTIVOS).sort({ nombre: 1 });
     res.json(usuarios);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -51,6 +56,9 @@ router.get('/', async (req, res) => {
 // GET /api/usuarios/:id - Obtener usuario por ID
 router.get('/:id', async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Identificador inválido' });
+    }
     const usuario = await Usuario.findById(req.params.id);
     if (!usuario) {
       return res.status(404).json({ message: 'Usuario no encontrado' });
@@ -64,7 +72,29 @@ router.get('/:id', async (req, res) => {
 // POST /api/usuarios - Crear nuevo usuario
 router.post('/', requireAuth, async (req, res) => {
   try {
-    const usuario = new Usuario(req.body);
+    const nombre = typeof req.body.nombre === 'string' ? req.body.nombre.trim() : '';
+    if (!nombre) {
+      return res.status(400).json({ message: 'El nombre es requerido' });
+    }
+
+    // Si existe un jugador eliminado con ese nombre, se reactiva con puntos a cero
+    // en lugar de fallar por el índice único de nombre.
+    const archivado = await Usuario.findOne({ nombre, activo: false });
+    if (archivado) {
+      archivado.activo = true;
+      archivado.dojos = 0;
+      archivado.pendejos = 0;
+      archivado.mimidos = 0;
+      archivado.castitontos = 0;
+      archivado.chescos = 0;
+      archivado.deuda = 0;
+      archivado.avatar = req.body.avatar || 'mario';
+      archivado.fotoUrl = null;
+      await archivado.save();
+      return res.status(201).json(archivado);
+    }
+
+    const usuario = new Usuario({ ...req.body, nombre, activo: true });
     const nuevoUsuario = await usuario.save();
     res.status(201).json(nuevoUsuario);
   } catch (error) {
@@ -112,13 +142,51 @@ router.put('/:id/puntos', requireAuth, async (req, res) => {
   }
 });
 
-// DELETE /api/usuarios/:id - Eliminar usuario
+// DELETE /api/usuarios/:id - Eliminar usuario (borrado lógico)
 router.delete('/:id', requireAuth, async (req, res) => {
   try {
-    const usuario = await Usuario.findByIdAndDelete(req.params.id);
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Identificador inválido' });
+    }
+
+    const usuario = await Usuario.findById(req.params.id);
     if (!usuario) {
       return res.status(404).json({ message: 'Usuario no encontrado' });
     }
+    if (usuario.activo === false) {
+      return res.status(409).json({ message: 'El usuario ya estaba eliminado' });
+    }
+
+    // Una apuesta pendiente compromete puntos de otros: hay que resolverla o cancelarla.
+    const pendientes = await Apuesta.countDocuments({
+      participantes: usuario._id,
+      estado: 'pendiente'
+    });
+    if (pendientes > 0) {
+      return res.status(409).json({
+        message: 'El jugador tiene apuestas pendientes. Resuélvelas o cancélalas antes de eliminarlo.'
+      });
+    }
+
+    // No ocultar deudas vigentes: se deben regularizar antes de eliminarlo.
+    if ((usuario.deuda || 0) > 0) {
+      return res.status(409).json({
+        message: `El jugador debe ${usuario.deuda}. Salda la deuda antes de eliminarlo.`
+      });
+    }
+
+    // Borrar la foto del disco (el historial se conserva en la base de datos).
+    if (usuario.fotoUrl) {
+      const fotoPath = path.join(__dirname, '../../uploads/avatars', path.basename(usuario.fotoUrl));
+      if (fs.existsSync(fotoPath)) {
+        fs.unlinkSync(fotoPath);
+      }
+    }
+
+    usuario.activo = false;
+    usuario.fotoUrl = null;
+    await usuario.save();
+
     res.json({ message: 'Usuario eliminado' });
   } catch (error) {
     res.status(500).json({ message: error.message });
