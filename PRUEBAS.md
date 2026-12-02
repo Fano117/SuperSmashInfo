@@ -5,8 +5,8 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 
 **Última actualización:** 2026-12-02
 **Commit de referencia:** rama `main` (ver `git log`)
-**Entorno de verificación:** Windows, Node.js + npm, Expo SDK 54, sin emulador ni dispositivo.
-**Total:** 75 pruebas manuales (PR-01…PR-75) + 13 verificaciones automáticas (A-01…A-13).
+**Entorno de verificación:** Windows, Node.js + npm, Expo SDK 58 (Expo Go en tablet Android), MongoDB local temporal para las pruebas de API.
+**Total:** 78 pruebas manuales (PR-01…PR-78) + 14 verificaciones automáticas (A-01…A-14).
 
 ---
 
@@ -37,6 +37,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | A-11 | **Borrado lógico de jugadores** | Backend local + MongoDB real con usuarios temporales y limpieza posterior | ✅ Deuda/apuesta pendiente → 409; eliminar → desaparece de usuarios/tabla/banco; historial conserva el nombre; conteo de eliminado → 400 sin escrituras parciales; mismo nombre reactiva con puntos a cero |
 | A-12 | **Fotos persistentes** | Backend local + MongoDB real: subir/devolver/eliminar PNG y compatibilidad con foto en disco | ✅ Bytes y `Content-Type` idénticos; el listado no expone el binario; eliminar foto/usuario → 404; las fotos antiguas en `/uploads` se siguen sirviendo |
 | A-13 | **Regla de semana** | `node -e` con 8 fechas límite sobre `semanaService.etiquetaSemana()` | ✅ 1 y 7 de enero → S1; 8 de enero → S2; 31 de diciembre (normal y bisiesto) → S53; sin desfases por DST |
+| A-14 | **Apuestas, conteo y usuarios (integración)** | Script temporal con Express + `fetch` sobre las rutas reales y un `mongod` local en puerto aislado (base temporal, sin tocar producción) | ✅ dojos 4×0.5 → +1.5/−0.5 y suma conservada; 6 resoluciones simultáneas → 1×200 y 5×409; mimidos → perdedor +1.5, resto −0.5 con `rol`/`detalle` correctos; saldo gastado antes de resolver → 400, rollback y sigue pendiente; 2 y 3 jugadores; 1 jugador → 400; conteo concurrente con una resolución sin pisar `$inc`; valores no numéricos → 400 sin escribir; `PUT /usuarios/:id` ya no sobrescribe puntos; registros de apuesta no editables |
 
 > **Limitación:** no hay tests unitarios ni de integración en el repo (backlog B-21/B-22).
 > Las verificaciones anteriores cubren compilación y tipos, **no comportamiento en ejecución**.
@@ -128,7 +129,8 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | PR-65 | **Doble toque al resolver** | Tocar dos veces "Confirmar" (o dos dispositivos) | Solo un movimiento; el segundo intento responde 409 y no duplica | ⬜ |
 | PR-66 | **Decimales** | Escribir `0,5` y `0.5` | Ambos se aceptan y el pozo muestra 2 decimales sin ruido | ⬜ |
 | PR-67 | **Cancelación real** | Crear → cancelar → intentar resolver | La API cancela (200), no mueve puntos y la apuesta ya no se resuelve | ⬜ |
-| PR-68 | **Historial separado** | Resolver una apuesta → abrir historial reciente y completo | El conteo normal va en su tabla; la apuesta aparece en "🎲 CAMBIOS POR APUESTAS" con +/− y no se puede editar | ⬜ |
+| PR-68 | **Historial separado** | Resolver una apuesta → abrir historial reciente y completo | El conteo normal va en "📋 CONTEO NORMAL"; cada apuesta aparece como bloque en "🎲 CAMBIOS POR APUESTAS" con 🏆/💀 y +/− por jugador y no se puede editar | ✅ historial reciente en dispositivo (copia local) · ⬜ historial completo |
+| PR-76 | **Resultado de apuesta en pantalla** | Resolver una apuesta de mimidos desde Apuestas | La tarjeta "APUESTA RESUELTA" lista a cada jugador con 🏆/💀 y su cambio (perdedor +1.5, resto −0.5) | ⬜ |
 
 ### 2.7 Usuarios y perfil (prioridad media)| ID | Prueba | Pasos | Resultado esperado | Estado |
 |----|--------|-------|--------------------|--------|
@@ -183,10 +185,12 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 
 | ID | Prueba | Pasos | Resultado esperado | Estado |
 |----|--------|-------|--------------------|--------|
-| PR-59 | **Ruleta en la carga** | Abrir la app con el servidor dormido | Aparece la ruleta con Fano, Chino, MikeyN y MikeyB girando sola | ⬜ |
-| PR-60 | **Eliminación progresiva** | Observar 3 giros seguidos | Cada giro deja un nombre tachado; quedan 4 → 3 → 2 → 1 | ⬜ |
+| PR-59 | **Ruleta en la carga** | Abrir la app con el servidor dormido | Aparece la ruleta con Fano, Chino, MikeyN y MikeyB (siempre esos cuatro) girando sola | ⬜ |
+| PR-60 | **Eliminación progresiva** | Observar 3 giros seguidos **sin tocar la pantalla** | Cada giro deja un nombre tachado; quedan 4 → 3 → 2 → 1 sin necesidad de pulsar | ⬜ |
 | PR-61 | **Campeón y reinicio** | Esperar a que quede uno | Muestra 🏆 con el nombre y a los 2 s vuelve a los cuatro jugadores | ⬜ |
 | PR-62 | **Pantallas pequeñas** | Abrir en un teléfono de 5" | La ruleta, el progreso y el botón de reintento entran sin recortes | ⬜ |
+| PR-77 | **Avance automático (animaciones del sistema desactivadas)** | En un dispositivo con "Quitar animaciones" activo, abrir la app con el servidor dormido y no tocar | La ruleta sigue avanzando sola (giro → resultado → siguiente) | ⬜ |
+| PR-78 | **Ruleta de minijuegos** | Apuestas → Ruleta (6 campos) → girar 5 veces | Cada ganador sale de la ruleta ("QUEDAN n DE 6 · YA SALIERON"); al quedar 1 se reinicia con los 6 | ✅ en dispositivo (6 campos, ciclo completo) |
 
 ---
 

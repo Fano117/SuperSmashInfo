@@ -119,17 +119,22 @@ Si el nombre coincide con un jugador **eliminado**, se reactiva ese mismo docume
 la deuda a cero (`201`).
 
 ### `PUT /api/usuarios/:id`
-Actualiza campos (validación con `runValidators`).
-**Body**: `Partial<Usuario>`.
-**200** → usuario actualizado. **400/404** según corresponda.
+Actualiza solo **`nombre` y `avatar`** (validación con `runValidators`). Cualquier otro campo del body
+—en especial los puntos— se ignora: los puntos solo se mueven por conteo, apuestas o `/puntos` (deltas).
+**Body**: `{ "nombre"?: string, "avatar"?: AvatarId }`.
+**200** → usuario actualizado. **400** → id inválido, sin datos válidos o error de validación.
+**404** → no encontrado. **401** → sin token.
 
 ### `PUT /api/usuarios/:id/puntos`
-Suma incrementos (delta) a las categorías indicadas.
+Suma incrementos (delta) a las categorías indicadas con `$inc` **atómico** (no pisa movimientos
+concurrentes, como una apuesta al resolverse).
 **Body**
 ```json
 { "dojos": 1, "pendejos": -0.5, "mimidos": 0, "castitontos": 0, "chescos": 2 }
 ```
-**200** → usuario actualizado. **404** → no encontrado.
+Cada valor debe ser un número finito (se redondea a 2 decimales); si no, **400**.
+**200** → usuario actualizado. **400** → id inválido, valor no numérico o sin puntos que actualizar.
+**404** → no encontrado.
 
 ### `DELETE /api/usuarios/:id`
 **Borrado lógico:** marca `activo: false`, elimina la foto del disco y conserva el historial (registros
@@ -190,6 +195,8 @@ Registra un conteo y actualiza los totales del usuario.
 responde **400** (`La semana debe tener el formato AAAA-Snn`).
 El jugador debe existir y estar **activo**; si está eliminado responde **400**
 (`Jugador no encontrado o eliminado`) y no modifica nada.
+Cada punto debe ser un número finito (`"1"` se acepta como `1`; `"abc"` responde **400**). Los totales
+del jugador se actualizan con `$inc` atómico.
 **201** → registro populado. **400** → error de validación. **401** → sin token.
 
 ### `POST /api/conteo-semanal/batch`
@@ -205,12 +212,13 @@ Registra varios conteos y actualiza cada usuario.
 }
 ```
 **201** → `RegistroSemanal[]`. **400** → semana inválida (mismo formato `AAAA-Snn`), lista vacía,
-jugador inexistente/eliminado o error. Todos los registros se validan **antes** de escribir: si uno
-falla, no se guarda ninguno. **401** → sin token.
+jugador inexistente/eliminado, valor no numérico o error. Todos los registros se validan **antes** de
+escribir: si uno falla, no se guarda ninguno. **401** → sin token.
 
 ### `GET /api/conteo-semanal/historial`
 Historial completo agrupado por semana, orden desc. Incluye los registros de conteo normal y los
-movimientos de apuestas (`origen: "apuesta"`, con `detalle` y el delta en el tipo apostado).
+movimientos de apuestas (`origen: "apuesta"`, con `apuesta` (id), `rol`, `detalle` y el delta en el
+tipo apostado). Los movimientos de una misma apuesta comparten `apuesta`; la app los agrupa en un bloque.
 **200**
 ```json
 [
@@ -218,20 +226,20 @@ movimientos de apuestas (`origen: "apuesta"`, con `detalle` y el delta en el tip
     "semana": "2025-S49",
     "registros": [
       { "_id": "...", "usuario": { "_id": "...", "nombre": "FANO", "avatar": "mario", "fotoUrl": null }, "semana": "2025-S49", "origen": "conteo", "dojos": 1, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0, "historialModificaciones": [] },
-      { "_id": "...", "usuario": { "_id": "...", "nombre": "FANO" }, "semana": "2025-S49", "origen": "apuesta", "apuesta": "...", "detalle": "Ganó la apuesta (+1.5 dojos)", "dojos": 1.5, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0 }
+      { "_id": "...", "usuario": { "_id": "...", "nombre": "FANO" }, "semana": "2025-S49", "origen": "apuesta", "apuesta": "...", "rol": "ganador", "detalle": "Ganó la apuesta de 0.5 dojos", "dojos": 1.5, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0 }
     ]
   }
 ]
 ```
 
 ### `PUT /api/conteo-semanal/:id`
-Edita un registro; guarda auditoría y ajusta totales del usuario por la diferencia.
+Edita un registro; guarda auditoría y ajusta totales del usuario por la diferencia (`$inc` atómico).
 **Body**
 ```json
 { "dojos": 2, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0 }
 ```
-**200** → registro actualizado y populado. **404** → no encontrado. **400** → error o registro de
-apuesta (no editable; hay que resolver/cancelar la apuesta original). **401** → sin token.
+**200** → registro actualizado y populado. **404** → no encontrado. **400** → valor no numérico o
+registro de apuesta (no editable; hay que resolver/cancelar la apuesta original). **401** → sin token.
 
 ---
 
@@ -306,7 +314,7 @@ Registra un gasto/retiro.
 ## 5. Apuestas — `/api/apuestas`
 
 ### `GET /api/apuestas`
-Todas las apuestas (populate participantes y ganador), `createdAt` desc.
+Todas las apuestas (populate participantes, ganador y `cambios.usuario`), `createdAt` desc.
 Incluye `semana`, `cambios`, `resueltaEn` y `estado`.
 **200** → `Apuesta[]`.
 
@@ -330,18 +338,29 @@ Crea una apuesta entre 2 o más jugadores. Exige token (`401` sin él).
 **400** → datos inválidos, participante inexistente o saldo insuficiente (mensaje con los nombres).
 
 ### `POST /api/apuestas/:id/resolver`
-**Body** `{ "ganadorId": "65f..." }` (con `dojos` es el ganador; con el resto, el perdedor).
+**Body** `{ "ganadorId": "65f..." }` — el jugador **elegido**: con `dojos` es el **ganador**; con
+`pendejos | mimidos | castitontos | chescos` es el **perdedor** (la app lo etiqueta así).
 - Exige token y que el estado sea `pendiente`.
 - **Reclamo atómico:** solo la primera petición resuelve. Una segunda petición (doble toque,
-  reintento o dos dispositivos) responde **409** y **no** vuelve a mover puntos.
-- Perdedores: `$inc: { [tipoPunto]: -cantidad }` con filtro `[tipoPunto] >= cantidad`.
-- Elegido: `$inc: { [tipoPunto]: cantidad × nºPerdedores }`.
-- Si un débito falla (saldo cambió desde la creación), se devuelven los débitos ya aplicados, la
-  apuesta vuelve a `pendiente` y responde **400**.
+  reintento o dos dispositivos) responde **409** y **no** vuelve a mover puntos. El elegido debe ser
+  participante: se exige en el mismo filtro del reclamo (si no, **400** y la apuesta sigue pendiente).
+- Los demás participantes: `$inc: { [tipoPunto]: -cantidad }` con filtro `[tipoPunto] >= cantidad`
+  (nadie queda en negativo).
+- Elegido: `$inc: { [tipoPunto]: cantidad × (n − 1) }`. El total de puntos no cambia (suma 0).
+  Ej. 4 jugadores × 0.5 → elegido +1.5, cada uno de los otros 3 −0.5.
+- Si un débito o el abono falla (saldo cambió desde la creación, error de base de datos), se
+  devuelven los débitos ya aplicados, la apuesta vuelve a `pendiente` y responde **400**.
 - Al resolver, crea un `RegistroSemanal` por participante con `origen: "apuesta"`, `apuesta` (id),
-  `detalle` y el delta del tipo apostado. Así el historial distingue apuestas del conteo normal.
-**200** → apuesta resuelta (populada) con `cambios`, `ganador`, `semana` y `resueltaEn`.
-**400** → ganador no participante o saldo insuficiente. **404** → no encontrada. **409** → ya resuelta
+  `rol`, `detalle` y el delta del tipo apostado. Así el historial distingue apuestas del conteo normal.
+
+| Tipo apostado | Elegido | `rol` elegido | Los demás | `rol` demás |
+|---|---|---|---|---|
+| `dojos` | gana `+cantidad × (n−1)` | `ganador` | `−cantidad` | `perdedor` |
+| `pendejos`, `mimidos`, `castitontos`, `chescos` | pierde: recibe `+cantidad × (n−1)` | `perdedor` | `−cantidad` (se libran) | `ganador` |
+
+**200** → apuesta resuelta (populada) con `cambios` (`{ usuario: {_id, nombre}, delta, rol }`),
+`ganador`, `semana` y `resueltaEn`.
+**400** → elegido no participante o saldo insuficiente. **404** → no encontrada. **409** → ya resuelta
 o cancelada.
 
 ### `DELETE /api/apuestas/:id`

@@ -61,8 +61,9 @@ SuperSmash_info/
     │   ├── FormularioPuntos.tsx
     │   ├── PasswordModal.tsx
     │   ├── Avatar8Bit.tsx
-    │   ├── Ruleta.tsx
+    │   ├── Ruleta.tsx        # ruleta de minijuegos: el ganador sale; al quedar 1 se reinicia
     │   ├── RuletaCarga.tsx   # ruleta offline de la pantalla de carga
+    │   ├── HistorialApuestas.tsx # cambios por apuestas (bloque por apuesta) en el historial semanal
     │   ├── ruletaGeometria.ts # SVG/rotación compartidos por ambas ruletas
     │   ├── SmashButton.tsx / SmashCard.tsx
     │   ├── TarjetaUsuario.tsx / PointInput.tsx
@@ -205,20 +206,22 @@ Crear: POST /api/apuestas {participantes[], tipoPunto, cantidad}
   -> valida ids únicos y ≥ 2, tipo, cantidad > 0 (2 decimales)
   -> exige saldo >= cantidad de cada participante
   -> pendiente + semana (AAAA-Snn)
-Resolver: POST /api/apuestas/:id/resolver {ganadorId}
-  -> reclamo atómico (estado pendiente -> resuelta); si ya no está pendiente -> 409
-  -> perdedores: $inc(-cantidad) con filtro tipoPunto >= cantidad
-  -> elegido:    $inc(+cantidad * nºPerdedores)
-  -> si un débito falla: rollback de los previos y vuelve a pendiente
-  -> RegistroSemanal(origen:'apuesta', detalle, delta) por participante
-  -> cambios[] en la apuesta
+Resolver: POST /api/apuestas/:id/resolver {ganadorId}   (ganadorId = el elegido)
+  -> reclamo atómico (pendiente + elegido ∈ participantes -> resuelta); si ya no está pendiente -> 409
+  -> los demás: $inc(-cantidad) con filtro tipoPunto >= cantidad
+  -> elegido:   $inc(+cantidad * (n-1))
+  -> si un débito o el abono falla: rollback de los previos y vuelve a pendiente
+  -> RegistroSemanal(origen:'apuesta', apuesta, rol, detalle, delta) por participante
+  -> cambios[] ({usuario, delta, rol}) en la apuesta
 Cancelar: DELETE /api/apuestas/:id
   -> solo pendiente (atómico); una resuelta/cancelada -> 409
 ```
 
 > El elegido se llama **ganador** cuando `tipoPunto = dojos` y **perdedor** con el resto de
-> categorías; la aritmética es idéntica. El neto del elegido es `cantidad × nºPerdedores` y cada
-> perdedor aporta `cantidad`, por lo que la suma de puntos se conserva.
+> categorías (los demás "se libran"); la aritmética es idéntica. El neto del elegido es
+> `cantidad × (n − 1)` y cada uno de los demás pierde `cantidad`, por lo que la suma de puntos se
+> conserva. Los demás flujos que tocan puntos (conteo, edición histórica, `/puntos`) usan `$inc`
+> para no pisar una apuesta concurrente.
 
 ### 3.6 Rifa del Dojo
 ```

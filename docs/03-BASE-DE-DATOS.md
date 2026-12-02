@@ -169,7 +169,8 @@ sin el campo se consideran activos).
 | `semana` | String | ✅ | — | Formato `AAAA-Snn`. |
 | `origen` | String | — | `'conteo'` | `enum: ['conteo','apuesta']`. Distingue el conteo normal de los movimientos de apuestas. |
 | `apuesta` | ObjectId → `Apuesta` | ❌ | `null` | Apuesta que generó el movimiento (solo si `origen: 'apuesta'`). |
-| `detalle` | String | — | `''` | Texto legible para el historial (p. ej. `Ganó la apuesta (+1.5 dojos)`). |
+| `detalle` | String | — | `''` | Texto legible para el historial (p. ej. `Ganó la apuesta de 0.5 dojos`, `Se libró de la apuesta de 0.5 mimidos`). |
+| `rol` | String | ❌ | — | `enum: ['ganador','perdedor']`. Solo en `origen: 'apuesta'`: resultado del jugador en la apuesta (con dojos gana el elegido; con el resto de puntos el elegido pierde y los demás se libran). |
 | `dojos` | Number | — | `0` | |
 | `pendejos` | Number | — | `0` | |
 | `mimidos` | Number | — | `0` | |
@@ -223,12 +224,14 @@ sin el campo se consideran activos).
 | `semana` | String | — | `''` | Semana `AAAA-Snn` en la que se abrió; se usa para el historial. |
 | `ganador` | ObjectId → `Usuario` | ❌ | — | Se asigna al resolver. |
 | `estado` | String | — | `'pendiente'` | `enum: ['pendiente','resuelta','cancelada']` |
-| `cambios` | `[Cambio]` | — | `[]` | Auditoría: un `{ usuario, delta }` por participante al resolver. |
+| `cambios` | `[Cambio]` | — | `[]` | Auditoría: un `{ usuario, delta, rol }` por participante al resolver. |
 | `resueltaEn` | Date | ❌ | — | Momento de la resolución. |
 | `createdAt` / `updatedAt` | Date | auto | — | |
 
-**Subdocumento `Cambio`** (`_id: false`): `usuario` (ObjectId → `Usuario`) y `delta` (Number).
-El delta es `+cantidad × nºPerdedores` para el elegido y `−cantidad` para el resto.
+**Subdocumento `Cambio`** (`_id: false`): `usuario` (ObjectId → `Usuario`), `delta` (Number) y `rol`
+(`'ganador' | 'perdedor'`). El delta es `+cantidad × (n − 1)` para el elegido y `−cantidad` para el
+resto; la suma de los deltas es siempre `0`. Con `dojos` el elegido es `ganador`; con el resto de
+puntos el elegido es `perdedor` y los demás `ganador`.
 
 **Índices:** no declarados.
 
@@ -318,6 +321,7 @@ db.createCollection("registrosemanals", {
         origen:       { enum: ["conteo", "apuesta"] },
         apuesta:      { bsonType: ["objectId", "null"] },
         detalle:      { bsonType: "string" },
+        rol:          { enum: ["ganador", "perdedor"] },
         dojos:        { bsonType: "number" },
         pendejos:     { bsonType: "number" },
         mimidos:      { bsonType: "number" },

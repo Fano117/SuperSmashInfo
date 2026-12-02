@@ -90,13 +90,14 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RN-01 | `total = dojos − pendejos − mimidos − castitontos`; `chescos` neutral. |
 | RN-02 | Un jugador no puede registrar `dojos > 0` dos veces en la misma semana. La semana es una regla propia del Dojo: `AAAA-Snn` con la semana 1 = 1–7 de enero (no ISO-8601), calculada igual en backend (`semanaService.js`) y cliente (`conteo.tsx`); el año termina en `S52` o `S53`. |
 | RN-03 | Semana en formato `AAAA-Snn`. |
-| RN-04 | Apuesta: todos aportan `cantidad`; el elegido recibe `cantidad × nºPerdedores` y el resto pierde `cantidad`. Con `dojos` el elegido es el ganador; con el resto de categorías, el perdedor. Solo con puntos existentes y sin duplicados. |
+| RN-04 | Apuesta (2, 3, 4 o más jugadores): todos apuestan `cantidad`; el elegido recibe `cantidad × (n − 1)` y cada uno de los demás pierde `cantidad` del mismo punto (ej. 4 × 0.5 → +1.5 y 3 × −0.5). Con `dojos` el elegido es el ganador; con `pendejos`, `mimidos`, `castitontos` o `chescos`, el perdedor. Solo con puntos existentes (nadie queda en negativo), sin duplicados y con suma de movimientos igual a 0. |
 | RN-05 | Pago de deuda: `banco += monto`, `deuda = max(0, deuda − monto)`. |
 | RN-06 | Gasto: `banco -= monto` (si hay saldo), `deuda += monto`; se divide entre seleccionados. |
 | RN-07 | Highscore solo sube si es mayor. |
 | RN-08 | Cosa rifada queda no disponible hasta reiniciar. |
 | RN-09 | Conteo por lote solo envía valores ≠ 0. |
 | RN-10 | Editar registro ajusta totales por la diferencia. |
+| RN-11 | Los puntos de un jugador solo cambian con `$inc` atómico (conteo, edición por diferencia, apuestas, `/puntos`) y con valores numéricos validados; nunca se sobrescriben con un valor absoluto del cliente. |
 
 ---
 

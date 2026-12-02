@@ -7,6 +7,119 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-02 — Ruletas: la de Minijuegos elimina al ganador y la de carga avanza sola
+
+**Tipo:** UX/UI / corrección
+**Motivo:** (1) en Minijuegos, cada ganador debe salir de la ruleta y reiniciarla al quedar uno;
+(2) la ruleta de la pantalla de carga solo avanzaba al tocar la pantalla (el aviso de fin de animación
+nativa no llegaba hasta un toque en el dispositivo, que además tiene las animaciones del sistema en 0).
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `mobile/components/Ruleta.tsx` | Estado `restantes`/`salieron`: tras cada giro el ganador sale de la ruleta; cuando queda 1 opción se reinicia con todas ("Ruleta reiniciada"). Muestra "QUEDAN n DE m" y "YA SALIERON". Lógica de giro unificada en `iniciarGiro` (botón y agitado). |
+| `mobile/app/(tabs)/minijuego.tsx` | `<Ruleta key={opciones.join('|')}>`: la ruleta se remonta (reinicia) si cambian modo, campos o jugadores. |
+| `mobile/components/RuletaCarga.tsx` | El paso `girando → resultado` se programa con `setTimeout` (giro + 100 ms) en lugar del callback de `Animated.timing`; ya no depende de tocar la pantalla. Siempre usa los 4 jugadores fijos (Fano, Chino, MikeyN, MikeyB). |
+
+### Verificación realizada
+
+```text
+Dispositivo (Expo Go, copia local): ruleta de 6 campos → salieron 4, 3, 5, 1 ("QUEDAN 2 DE 6");
+  el giro siguiente dejó 1 opción y la ruleta volvió a mostrar las 6 ("Ruleta reiniciada")
+eslint (Ruleta, RuletaCarga, HistorialApuestas, minijuego, conteo) → solo los avisos react-hooks/refs que ya existían en HEAD
+tsc --noEmit → sin errores en los archivos tocados
+```
+
+> **Pendiente (PR-60, PR-77):** la ruleta de carga con el cambio por temporizadores **no se pudo probar en
+> el dispositivo** (se desconectó durante la sesión). Hay que abrir la app con el servidor dormido, sin
+> tocar la pantalla, y comprobar que avanza sola.
+
+---
+
+## 2026-12-02 — Apuestas: lógica verificada, rol por jugador, historial claro y puntos atómicos
+
+**Tipo:** correctitud / UX
+**Motivo:** garantizar que las apuestas (2, 3, 4 o más jugadores) nunca dupliquen puntos y solo usen
+puntos existentes, mostrar quién es ganador/perdedor y dejar claro en el historial semanal qué puntos
+vienen del conteo normal y qué cambios vinieron de apuestas. Se encontraron además vías que podían
+duplicar o pisar puntos fuera de las apuestas.
+
+### Reglas (RN-04, RN-11)
+
+- Dojos: el elegido **gana** `cantidad × (n−1)` y cada uno de los demás pierde `cantidad` (4 × 0.5 → +1.5 / 3 × −0.5).
+- Pendejos, mimidos, castitontos y chescos: el elegido es el **perdedor** y recibe `cantidad × (n−1)`; los demás se libran con `−cantidad` (mimidos 4 × 0.5 → perdedor +1.5, resto −0.5).
+- La suma de movimientos es siempre 0; nadie queda en negativo; resolver dos veces no mueve nada.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `backend/src/routes/apuestas.js` | El elegido debe ser participante **dentro del mismo filtro del reclamo atómico** (ya no pasa por un estado intermedio). Rollback también si falla el abono. `rol` (`ganador`/`perdedor`) y `detalle` por jugador (`Ganó…`, `Perdió…`, `Se libró de…`). `populate('cambios.usuario')` en listados y en la respuesta. |
+| `backend/src/models/Apuesta.js`, `RegistroSemanal.js` | Nuevo campo `rol` (`cambios[].rol` y `RegistroSemanal.rol`). |
+| `backend/src/services/puntosService.js` | **Nuevo.** `leerPuntos` (valida números finitos y redondea a 2 decimales) e `incrementosNoNulos`. |
+| `backend/src/routes/conteoSemanal.js` | Crear, lote y editar usan `$inc` atómico en lugar de `doc.x += n; save()` (podía pisar una apuesta concurrente) y validan números (`"abc"` → 400; el lote valida todo antes de escribir). |
+| `backend/src/routes/usuarios.js` | `PUT /:id` solo acepta `nombre` y `avatar` (antes aceptaba cualquier campo, incluidos los puntos); `PUT /:id/puntos` usa `$inc` y valida números. |
+| `mobile/types/index.ts` | `RolApuesta`, `CambioApuesta`, `RegistroSemanal.rol`. |
+| `mobile/components/HistorialApuestas.tsx` | **Nuevo.** Agrupa los movimientos por apuesta: título (tipo, nº de jugadores), 🏆/💀 por jugador, detalle y cambio. Se usa en el historial reciente y en el completo. |
+| `mobile/app/(tabs)/conteo.tsx` | Historial reciente: "📋 CONTEO NORMAL" y "🎲 CAMBIOS POR APUESTAS" separados. Historial completo: misma separación por semana, el conteo normal (editable) arriba y las apuestas (no editables) abajo; el contador muestra "n conteo · m apuesta(s)". |
+| `mobile/app/(tabs)/minijuego.tsx` | La tarjeta "APUESTA RESUELTA" lista el cambio de cada jugador con 🏆/💀 (con datos del servidor); el pozo explica cuánto recibe el elegido y cuánto pierde cada otro. |
+
+### Verificación realizada
+
+```text
+Script temporal (Express + fetch sobre las rutas reales, mongod local en puerto aislado) → 8 bloques en verde (PRUEBAS A-14):
+  dojos 4×0.5: ganador 3 → 4.5, perdedores 3 → 2.5, suma igual; historial 4 registros origen=apuesta, 1 ganador/3 perdedores
+  6 resoluciones simultáneas → 1×200, 5×409; sin duplicar
+  mimidos 4×0.5: perdedor 1 → 2.5, resto 1 → 0.5; roles y detalle correctos
+  saldo gastado antes de resolver → 400, rollback, sigue pendiente, sin historial; no participante → 400
+  2 y 3 jugadores conservan puntos; 1 jugador → 400
+  20 conteos concurrentes + 1 resolución → saldos exactos (ningún $set pisó un $inc)
+  "abc" → 400 sin escribir; PUT /usuarios/:id con dojos:999 → ignorado/400; /puntos suma deltas
+Dispositivo (Expo Go + backend local): historial reciente muestra "📋 CONTEO NORMAL" y el bloque de apuesta
+  (🏆 Fano +1.5 · 💀 Chino/MikeyN/MikeyB −0.5)
+tsc --noEmit / eslint → sin errores nuevos en los archivos tocados
+```
+
+> **Pendiente en dispositivo (PR-68 historial completo, PR-76):** no se pudo completar la prueba de crear/resolver
+> una apuesta desde la pantalla ni abrir el historial completo (el dispositivo pasó a Spacedesk).
+> **Despliegue:** el backend de Render debe redesplegarse para tener `rol`, `$inc` en conteo y las validaciones;
+> la app es compatible con el backend anterior (sin `rol` solo omite los emojis de rol).
+> Las apuestas ya duplicadas antes de esta corrección no se recalculan.
+
+---
+
+## 2026-12-02 — Migración a Expo SDK 58 y ejecución en dispositivo Android
+
+**Tipo:** mantenimiento / compatibilidad
+**Motivo:** Expo Go del dispositivo era SDK 58 y el proyecto seguía en SDK 54 (con `expo`/`expo-router`
+en 58 pero el resto de paquetes sin alinear), por lo que Metro no respondía y Expo Go mostraba
+"Something went wrong".
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `mobile/package.json`, `mobile/package-lock.json` | `npx expo install --fix -- --legacy-peer-deps` alineó dependencias al SDK 58 (React Native 0.88, React 19.3, etc.). |
+| `mobile/app.json` | `sdkVersion: "58.0.0"`. |
+| `mobile/app/(tabs)/banco.tsx`, `mobile/components/games/{FlappyYoshi,PacManGame,SnakeGame,TetrisGame}.tsx` | `StyleSheet.absoluteFillObject` (eliminado en RN) → `StyleSheet.absoluteFill`. |
+| `mobile/app/(tabs)/conteo.tsx` | Restaurado `useFocusEffect` (import faltante rompía la pantalla) y `router.push('/(tabs)/tabla')` (`Link.push` no existe). |
+| `mobile/app/(tabs)/_layout.tsx` | `tabla` ya no usa `href: null` (en expo-router 58 equivale a `hidden: true` y la ruta deja de ser navegable, por lo que 📊 redirigía a Inicio): ahora oculta solo el botón con `tabBarItemStyle: { display: 'none' }`. `Tabs` usa `backBehavior="history"` para que "atrás" desde Tabla regrese a Conteo y no a Inicio. |
+
+### Verificación realizada
+
+```text
+npx expo install --check → Dependencies are up to date
+npx expo start --android --offline → bundle OK (2001 módulos); la app carga en Expo Go (SM_T220)
+Dispositivo: Conteo → 📊 abre "TABLA GLOBAL"; atrás regresa a "CONTEO SEMANAL"; la barra conserva 5 pestañas
+npx tsc --noEmit → pendiente: errores de tipos en (tabs)/_layout.tsx (tabBarButton) y ui/icon-symbol.tsx
+```
+
+> Pendiente: corregir los errores de `tsc`, ejecutar `npm run lint` y recorrer los flujos en `PRUEBAS.md`
+> (⬜). `expo-av` sigue en `package.json` pero no se usa en el código.
+
+---
+
 ## 2026-12-02 — B-09: un solo cálculo de `total` y exportación real (H-12)
 
 **Tipo:** mantenibilidad / correctitud

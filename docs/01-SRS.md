@@ -172,7 +172,9 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   _Aceptación:_ `DELETE /api/usuarios/:id` → `200`; con deuda/apuestas pendientes → `409`; ya eliminado → `409`.
 
 - **RF-USU-05 — Ajustar puntos (delta).**
-  Suma deltas a las categorías de un jugador. _Aceptación:_ `PUT /api/usuarios/:id/puntos` aplica `+=` a cada campo enviado.
+  Suma deltas a las categorías de un jugador. _Aceptación:_ `PUT /api/usuarios/:id/puntos` aplica un
+  `$inc` atómico a cada campo enviado (valores numéricos; si no, `400`). `PUT /api/usuarios/:id` solo
+  cambia `nombre` y `avatar`: nunca sobrescribe puntos.
 
 - **RF-USU-06 — Historial de un jugador.**
   Devuelve los últimos 10 registros semanales del jugador.
@@ -280,10 +282,13 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   _Aceptación:_ `POST /api/apuestas` → `201`; si falta saldo o hay datos inválidos → `400`.
 
 - **RF-APU-02 — Resolver apuesta.**
-  El elegido debe ser participante. Con `dojos` es el **ganador**; con `pendejos`, `mimidos`,
-  `castitontos` o `chescos` es el **perdedor** (recibe el pozo de puntos "malos"). En ambos casos
-  recibe `cantidad × nºPerdedores` y cada perdedor aporta `cantidad`. La resolución es atómica:
-  dobles envíos no duplican puntos y, si un perdedor no tiene saldo, no se mueve nada.
+  La apuesta está abierta a 2, 3, 4 o más jugadores. El elegido debe ser participante. Con `dojos` es
+  el **ganador**; con `pendejos`, `mimidos`, `castitontos` o `chescos` es el **perdedor** (la app lo
+  etiqueta "PERDEDOR"). En ambos casos el elegido recibe `cantidad × (n − 1)` y cada uno de los demás
+  pierde `cantidad` del mismo punto (ej. 4 × 0.5 → +1.5 y 3 × −0.5). Los puntos nunca se crean ni se
+  destruyen: la suma de movimientos es `0`. Solo se juega con puntos existentes: nadie queda en
+  negativo. La resolución es atómica: dobles envíos no duplican puntos y, si algo falla (saldo
+  insuficiente, error de base de datos), se revierte todo y la apuesta sigue pendiente.
   _Aceptación:_ `POST /api/apuestas/:id/resolver` → `200`; segunda resolución → `409`.
 
 - **RF-APU-03 — Cancelar apuesta.**
@@ -292,12 +297,18 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 
 - **RF-APU-04 — Historial de apuestas.**
   Lista apuestas resueltas (últimas 20). Cada resolución deja un movimiento por participante en el
-  historial semanal con `origen: "apuesta"`, `detalle` y el delta aplicado, separado del conteo normal.
+  historial semanal con `origen: "apuesta"`, `rol`, `detalle` y el delta aplicado, separado del conteo
+  normal. En la app, el historial de semanas muestra por separado **📋 CONTEO NORMAL** y **🎲 CAMBIOS
+  POR APUESTAS** (un bloque por apuesta, con 🏆/💀 y el cambio de cada jugador); los cambios de apuestas
+  ya están incluidos en los totales y no se pueden editar.
   _Aceptación:_ `GET /api/apuestas/historial` y `GET /api/conteo-semanal/ultimas-dos-semanas`.
 
 - **RF-APU-05 — Ruleta de selección.**
-  La ruleta opera en dos modos: `numeros` (2–10 campos) o `integrantes` (nombres de jugadores); el
-  resultado se muestra al usuario. _Aceptación:_ girar produce un resultado aleatorio.
+  La ruleta opera en dos modos: `numeros` (2–10 campos) o `integrantes` (nombres de jugadores). Cada
+  giro anuncia el resultado y **lo saca de la ruleta**; cuando queda una sola opción la ruleta se
+  reinicia con todas. La pantalla muestra cuántas quedan y quiénes ya salieron.
+  _Aceptación:_ con 6 campos, tras 5 giros la ruleta vuelve a tener los 6; ninguna opción sale dos
+  veces dentro de un mismo ciclo.
 
 - **RF-APU-06 — Autorización para crear y resolver apuestas.**
   Crear y resolver una apuesta exige contraseña validada por el servidor.
@@ -375,9 +386,11 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   trofeos de Tabla → Pacman.
 
 - **RF-SIS-06 — Ruleta offline en la pantalla de carga.**
-  Mientras la app despierta el servidor muestra una ruleta decorativa que funciona sin red. Tiene
-  cuatro jugadores por defecto (**Fano, Chino, MikeyN, MikeyB**); cada giro elimina al elegido y,
-  cuando queda uno, se corona como campeón y el ciclo se reinicia con los cuatro.
+  Mientras la app despierta el servidor muestra una ruleta decorativa que funciona sin red. Siempre
+  usa los cuatro jugadores predeterminados (**Fano, Chino, MikeyN, MikeyB**, fijos en el código); cada
+  giro elimina al elegido y, cuando queda uno, se corona como campeón y el ciclo se reinicia con los
+  cuatro. El avance entre pasos lo gobiernan temporizadores (no el aviso de fin de animación nativa),
+  de modo que no depende de tocar la pantalla.
   _Aceptación:_ la ruleta gira sola, va descartando jugadores, muestra al campeón y vuelve a empezar
   sin intervención del usuario y sin consumir la API.
 
