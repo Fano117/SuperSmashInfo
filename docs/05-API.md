@@ -80,7 +80,7 @@ en memoria: al reiniciar la app se vuelve a pedir la contraseña.
 ## 1. Usuarios — `/api/usuarios`
 
 ### `GET /api/usuarios`
-Lista todos los jugadores ordenados por `nombre`.
+Lista los jugadores **activos** (`activo` distinto de `false`) ordenados por `nombre`.
 
 **Respuesta 200**
 ```json
@@ -113,7 +113,10 @@ Lista todos los jugadores ordenados por `nombre`.
 ```json
 { "nombre": "MARIO", "avatar": "mario", "dojos": 0, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0, "deuda": 0 }
 ```
-**201** → usuario creado. **400** → nombre duplicado/ inválido.
+**201** → usuario creado (nace con `activo: true`). **400** → nombre vacío o duplicado de un jugador
+activo. **401** → sin token.
+Si el nombre coincide con un jugador **eliminado**, se reactiva ese mismo documento con los puntos y
+la deuda a cero (`201`).
 
 ### `PUT /api/usuarios/:id`
 Actualiza campos (validación con `runValidators`).
@@ -129,7 +132,12 @@ Suma incrementos (delta) a las categorías indicadas.
 **200** → usuario actualizado. **404** → no encontrado.
 
 ### `DELETE /api/usuarios/:id`
-**200** → `{ "message": "Usuario eliminado" }`. **404** → no encontrado.
+**Borrado lógico:** marca `activo: false`, elimina la foto del disco y conserva el historial (registros
+semanales, apuestas y highscores siguen resolviendo su nombre). El jugador deja de aparecer en
+`GET /usuarios`, `GET /tabla-global*` y `GET /banco/usuarios`.
+**200** → `{ "message": "Usuario eliminado" }`. **400** → id inválido. **404** → no encontrado.
+**409** → ya estaba eliminado, tiene deuda pendiente (`deuda > 0`) o participa en una apuesta
+`pendiente` (hay que resolverla o cancelarla antes).
 
 ### `GET /api/usuarios/:id/historial`
 Últimos 10 `RegistroSemanal` del usuario, ordenados por `semana` desc.
@@ -171,6 +179,8 @@ Registra un conteo y actualiza los totales del usuario.
 ```
 `semana` es opcional: si falta se usa la semana actual; si viene con formato distinto de `AAAA-Snn`
 responde **400** (`La semana debe tener el formato AAAA-Snn`).
+El jugador debe existir y estar **activo**; si está eliminado responde **400**
+(`Jugador no encontrado o eliminado`) y no modifica nada.
 **201** → registro populado. **400** → error de validación. **401** → sin token.
 
 ### `POST /api/conteo-semanal/batch`
@@ -185,7 +195,9 @@ Registra varios conteos y actualiza cada usuario.
   ]
 }
 ```
-**201** → `RegistroSemanal[]`. **400** → semana inválida (mismo formato `AAAA-Snn`) o error. **401** → sin token.
+**201** → `RegistroSemanal[]`. **400** → semana inválida (mismo formato `AAAA-Snn`), lista vacía,
+jugador inexistente/eliminado o error. Todos los registros se validan **antes** de escribir: si uno
+falla, no se guarda ninguno. **401** → sin token.
 
 ### `GET /api/conteo-semanal/historial`
 Historial completo agrupado por semana, orden desc. Incluye los registros de conteo normal y los

@@ -83,9 +83,10 @@ Opciones:
 ## API Endpoints
 
 ### Usuarios
-- `GET /api/usuarios` - Listar usuarios
-- `POST /api/usuarios` - Crear usuario
+- `GET /api/usuarios` - Listar usuarios activos
+- `POST /api/usuarios` - Crear usuario (reactiva si el nombre estaba eliminado)
 - `PUT /api/usuarios/:id/puntos` - Actualizar puntos
+- `DELETE /api/usuarios/:id` - Eliminar usuario (borrado lógico)
 
 ### Conteo Semanal
 - `GET /api/conteo-semanal` - Obtener registros

@@ -16,7 +16,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RF-USU-01 | Listar jugadores | Alta | ✅ |
 | RF-USU-02 | Crear jugador | Alta | ✅ |
 | RF-USU-03 | Editar perfil (avatar/foto) | Media | ✅ |
-| RF-USU-04 | Eliminar jugador | Media | ✅ |
+| RF-USU-04 | Eliminar jugador (borrado lógico, con guardas) | Media | ✅ 2026-12-02 |
 | RF-USU-05 | Ajustar puntos (delta) | Media | ✅ |
 | RF-USU-06 | Historial de jugador (10) | Media | ✅ |
 | RF-USU-07 | Eliminar foto | Baja | ✅ |
@@ -130,7 +130,7 @@ Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
 | B-02 | ~~**Validar propiedad/roles** en operaciones sensibles (pagos, gastos, edición histórica, apuestas).~~ **Hecho (2026-12-01):** todas las mutaciones exigen token; en la app los flujos sensibles piden la contraseña una sola vez por sesión (`useAuthGate`). | Sin token, `POST/PUT/DELETE` responden 401. Solo `GET` es público. | `backend/src/middleware/requireAuth.js`, `mobile/hooks/useAuthGate.ts` |
 | B-03 | ~~**Corregir filtro de semanas (H-04).**~~ **Hecho (2026-12-02):** `semanaService.js` calcula las etiquetas `AAAA-Snn` de esta semana y la anterior; `GET /conteo-semanal/ultimas-dos-semanas` y `GET /tabla-global/resumen` filtran por ellas (con fallback por fecha para datos antiguos). `POST /conteo-semanal[/batch]` valida el formato (H-11). | `ultimas-dos-semanas` devuelve los registros reales de las 2 últimas semanas (verificado: antes 0, ahora 4). | `backend/src/services/semanaService.js`, `conteoSemanal.js`, `tablaGlobal.js` |
 | B-04 | ~~**Validar saldo en apuestas.**~~ **Hecho (2026-12-02):** creación y resolución exigen saldo suficiente; la resolución usa `$inc` con guarda `$gte`, reclamo atómico (409 si ya está resuelta) y rollback si falla un débito. | No se puede apostar sin puntos; doble resolución no duplica; errores devuelven 400/409. | `backend/src/routes/apuestas.js`, `models/Apuesta.js` |
-| B-05 | **Cascada/soft-delete al eliminar usuario.** Resolver registros, transacciones, highscores y apuestas huérfanas. | Borrar usuario no deja referencias colgantes. | `backend/src/routes/usuarios.js` |
+| B-05 | ~~**Cascada/soft-delete al eliminar usuario.**~~ **Hecho (2026-12-02):** borrado lógico (`activo: false`); los listados excluyen eliminados, el historial conserva la referencia y se bloquea si hay deuda o apuestas pendientes. Reutilizar el nombre reactiva al jugador con puntos a cero. | Borrar usuario no deja referencias colgantes. | `backend/src/routes/usuarios.js`, `models/Usuario.js` |
 | B-06 | **Persistir fotos fuera del disco efímero** (S3/Cloudinary) o documentar la limitación. | Las fotos sobreviven redespliegues. | `backend/src/routes/usuarios.js`, config storage. |
 
 ### 3.2 P1 — Correctitud

@@ -7,6 +7,57 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-02 — B-05: borrado lógico de jugadores (H-15)
+
+**Tipo:** integridad / datos
+**Motivo:** `DELETE /api/usuarios/:id` hacía `findByIdAndDelete`, dejando huérfanos `RegistroSemanal`,
+`Highscore`, `Transaccion` y apuestas que apuntaban al jugador. Al abrir el historial o una apuesta,
+el nombre aparecía vacío. Además se podía borrar a alguien con deuda o con una apuesta pendiente en
+la que otros ya habían apostado.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `backend/src/models/Usuario.js` | Nuevo campo `activo` (default `true`): borrado lógico. |
+| `backend/src/routes/usuarios.js` | `DELETE` marca `activo: false`, borra la foto del disco y rechaza (**409**) si hay deuda (`deuda > 0`) o apuestas `pendiente`. `GET /` solo lista activos. `POST /` reactiva un jugador eliminado con el mismo nombre y puntos a cero. Validación de `ObjectId`. |
+| `backend/src/routes/tablaGlobal.js` | Tabla, resumen y exportación excluyen jugadores eliminados; el resumen ignora referencias huérfanas antiguas. |
+| `backend/src/routes/banco.js` | `GET /banco/usuarios` excluye eliminados. |
+| `backend/src/routes/apuestas.js` | No se puede apostar con un jugador eliminado. |
+| `backend/src/routes/conteoSemanal.js` | `POST /` y `POST /batch` validan que el jugador exista y esté activo; el lote valida **todos** antes de escribir (si uno falla, no se guarda ninguno). |
+| `backend/src/seed.js` | Nombres iniciales alineados: `Fano`, `Chino`, `MikeyN`, `MikeyB`. |
+| `mobile/types/index.ts` | `Usuario.activo?: boolean`. |
+| `mobile/app/(tabs)/conteo.tsx` | La confirmación de borrado explica que se archiva y que el historial se conserva. |
+
+### Comportamiento
+
+- El jugador eliminado desaparece de usuarios, tabla global, deudas del banco y selectores de apuestas
+  y conteo, pero su historial y sus apuestas resueltas siguen mostrando su nombre.
+- No se puede eliminar mientras tenga deuda o una apuesta pendiente; primero hay que regularizarla.
+- Si se vuelve a crear un jugador con el mismo nombre, se reactiva el mismo documento con puntos y
+  deuda a cero (no falla por el índice único).
+
+### Verificación realizada
+
+```text
+node --check (usuarios.js, conteoSemanal.js, apuestas.js, models/Usuario.js) → OK
+cd mobile && npx tsc --noEmit                                              → OK
+cd mobile && npm run lint                                                  → 0 errores/warnings
+
+Integración real (backend local + MongoDB, usuarios temporales, limpieza al final):
+  alta de 2 jugadores                                          → 201, activo=true
+  eliminar con deuda 5                                         → 409; sigue listado
+  eliminar con apuesta pendiente                               → 409; sigue listado
+  cancelar apuesta y eliminar                                  → 200; ya no aparece en /usuarios, /tabla-global ni /banco/usuarios
+  segundo DELETE                                               → 409
+  historial del eliminado                                      → el registro sigue y resuelve su nombre
+  conteo individual y lote con eliminado                        → 400; el lote no guarda registros parciales
+  crear de nuevo el mismo nombre                               → 201, mismo _id, puntos a cero, activo=true
+  limpieza                                                     → usuarios/apuestas/registros temporales eliminados
+```
+
+---
+
 ## 2026-12-02 — Apuestas: saldo validado, resolución atómica e historial separado (H-06/H-07, B-04)
 
 **Tipo:** correctitud / integridad / UX

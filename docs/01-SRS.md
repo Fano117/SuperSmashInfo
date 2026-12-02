@@ -146,20 +146,24 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 ### 3.1 Gestión de usuarios (RF-USU)
 
 - **RF-USU-01 — Listar jugadores.**
-  El sistema muestra todos los jugadores ordenados alfabéticamente.
-  _Aceptación:_ `GET /api/usuarios` devuelve el arreglo ordenado por `nombre`.
+  El sistema muestra los jugadores **activos** ordenados alfabéticamente (los eliminados se ocultan).
+  _Aceptación:_ `GET /api/usuarios` devuelve el arreglo ordenado por `nombre` sin los eliminados.
 
 - **RF-USU-02 — Crear jugador.**
   Permite crear un jugador con nombre (obligatorio, único), avatar 8-bit y contadores en 0.
-  El nombre se normaliza a mayúsculas en el cliente.
-  _Aceptación:_ `POST /api/usuarios` responde `201`; nombre duplicado → `400`.
+  El nombre se normaliza a mayúsculas en el cliente. Si el nombre pertenece a un jugador eliminado,
+  se **reactiva** con los puntos a cero en lugar de fallar.
+  _Aceptación:_ `POST /api/usuarios` responde `201`; nombre duplicado de un jugador activo → `400`.
 
 - **RF-USU-03 — Editar perfil (avatar y foto).**
   Permite elegir un avatar 8-bit (18 opciones) o subir una foto (jpeg/jpg/png/gif/webp, ≤ 5 MB).
   _Aceptación:_ `POST /api/usuarios/:id/foto` guarda el archivo y actualiza `fotoUrl`; se elimina la foto anterior.
 
 - **RF-USU-04 — Eliminar jugador.**
-  Elimina al jugador. _Aceptación:_ `DELETE /api/usuarios/:id` → `200` o `404`.
+  El borrado es **lógico** (`activo: false`): el jugador desaparece de las listas y se libera su foto, pero
+  su historial semanal y las apuestas resueltas en las que participó se conservan y siguen mostrando su
+  nombre. No se puede eliminar si tiene deuda pendiente o apuestas pendientes.
+  _Aceptación:_ `DELETE /api/usuarios/:id` → `200`; con deuda/apuestas pendientes → `409`; ya eliminado → `409`.
 
 - **RF-USU-05 — Ajustar puntos (delta).**
   Suma deltas a las categorías de un jugador. _Aceptación:_ `PUT /api/usuarios/:id/puntos` aplica `+=` a cada campo enviado.

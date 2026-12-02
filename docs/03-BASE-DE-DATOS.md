@@ -29,6 +29,7 @@ erDiagram
         number deuda "default 0"
         string avatar "default 'mario'"
         string fotoUrl "default null"
+        boolean activo "default true (borrado lógico)"
         date createdAt
         date updatedAt
     }
@@ -148,11 +149,13 @@ erDiagram
 | `deuda` | Number | — | `0` | Puede crecer con gastos; se reduce con abonos. |
 | `avatar` | String | — | `'mario'` | Sin `enum` en backend; el frontend restringe a 18 avatares. |
 | `fotoUrl` | String | — | `null` | Ruta relativa `/uploads/avatars/...`. |
+| `activo` | Boolean | — | `true` | Borrado lógico. `false` = eliminado: no se lista, pero su historial y apuestas resueltas siguen apuntando a él. |
 | `createdAt` | Date | auto | — | `timestamps: true` |
 | `updatedAt` | Date | auto | — | `timestamps: true` |
 | `total` | **Virtual** | — | — | `dojos − pendejos − mimidos − castitontos`. Se incluye en JSON/toObject. |
 
-**Índices:** `nombre` (único).
+**Índices:** `nombre` (único). Los listados filtran `activo: { $ne: false }` (los documentos antiguos
+sin el campo se consideran activos).
 
 ### 2.2 `registrosemanals` (colección de `RegistroSemanal`)
 
@@ -289,6 +292,7 @@ db.createCollection("usuarios", {
         deuda:        { bsonType: "number" },
         avatar:       { bsonType: "string" },
         fotoUrl:      { bsonType: ["string", "null"] },
+        activo:       { bsonType: "bool" },
         createdAt:    { bsonType: "date" },
         updatedAt:    { bsonType: "date" }
       }
@@ -422,7 +426,7 @@ db.dojorifas.createIndex({ createdAt: -1 });
 | DB-01 | ~~`semana` es `String`, pero `ultimas-dos-semanas` filtra con `Date` (`$gte`).~~ **Resuelto 2026-12-02:** se filtran las etiquetas `AAAA-Snn` de la semana actual y la anterior (con fallback por `createdAt`). | — |
 | DB-02 | `Highscore.juego` `enum` y `tipoPunto` bien definidos; `Usuario.avatar` sin `enum`. | Validar avatar contra lista o mover a catálogo. |
 | DB-03 | Sin índices en `registrosemanals(usuario,semana)` ni en `apuestas`. | Añadir índices (incluidos en DDL §3). |
-| DB-04 | Sin cascada al borrar usuario. | Soft-delete (`activo:false`) o borrado en cascada controlado. |
+| DB-04 | ~~Sin cascada al borrar usuario.~~ **Resuelto 2026-12-02:** borrado lógico (`activo: false`) que conserva el historial; se bloquea si hay deuda o apuestas pendientes. | — |
 | DB-05 | `Banco` singleton sin garantía de unicidad. | Documento con `_id` fijo (ej. `"global"`) o colección `cuentas`. |
 | DB-06 | `DojoRifa.resultados.jugador` es texto libre (no referencia). | Guardar `usuarioId` además del nombre. |
 | DB-07 | Operaciones multi-documento no atómicas. | **Parcial 2026-12-02:** apuestas con reclamo atómico + `$inc` con guarda; usar `session.startTransaction()` en pagos/conteo cuando el despliegue lo permita. |

@@ -284,7 +284,7 @@ Otros estados viven por pantalla (p. ej. `puntosUsuarios`, `historialSemanas`, `
 | **H-12** | El total se calcula en backend (virtual) y **también** en cliente (`tabla.tsx`). | Duplicación de `RN-01`. | Riesgo de divergencia si cambia la regla. |
 | **H-13** | `tabla-global/exportar` repite la misma columna (`ACTUAL` = `TOTAL`). | `tablaGlobal.js` líneas 74-83. | Reporte engañoso. |
 | **H-14** | `Banco` singleton sin `_id` fijo. | `banco.js` usa `findOne()`. | Riesgo de múltiples documentos. |
-| **H-15** | Borrado de usuario sin cascada. | `usuarios.js` `findByIdAndDelete`. | Registros huérfanos. |
+| **H-15** | ~~Borrado de usuario sin cascada.~~ | **Resuelto 2026-12-02:** borrado lógico (`activo: false`) en `usuarios.js`; los listados excluyen eliminados y el historial conserva la referencia (ver `06-CAMBIOS.md`). | Ya no quedan registros huérfanos: el jugador desaparece de las listas sin romper apuestas ni historial. |
 | **H-16** | Fotos en disco efímero (Render). | `usuarios.js` + `/uploads`. | Se pierden al redesplegar. |
 | **H-17** | `registrosemanals`, `apuestas`, `transaccions` sin índices relevantes. | Modelos. | Degradación con volumen. |
 | **H-18** | No hay tests. | No existen archivos de test. | Sin red de seguridad. |
