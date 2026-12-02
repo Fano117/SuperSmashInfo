@@ -32,6 +32,23 @@ const registroSemanalSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  // Distingue el conteo normal de los movimientos generados por apuestas
+  origen: {
+    type: String,
+    enum: ['conteo', 'apuesta'],
+    default: 'conteo'
+  },
+  // Apuesta que generó este registro (solo cuando origen === 'apuesta')
+  apuesta: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Apuesta',
+    default: null
+  },
+  // Texto legible para el historial (p. ej. "Ganó apuesta de 0.5 dojos")
+  detalle: {
+    type: String,
+    default: ''
+  },
   dojos: {
     type: Number,
     default: 0

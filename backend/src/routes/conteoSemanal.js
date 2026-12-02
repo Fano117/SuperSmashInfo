@@ -47,6 +47,7 @@ router.post('/', requireAuth, async (req, res) => {
     const registro = new RegistroSemanal({
       usuario: usuarioId,
       semana: semanaNormalizada,
+      origen: 'conteo',
       dojos: dojos || 0,
       pendejos: pendejos || 0,
       mimidos: mimidos || 0,
@@ -93,6 +94,7 @@ router.post('/batch', requireAuth, async (req, res) => {
       const registro = new RegistroSemanal({
         usuario: reg.usuarioId,
         semana: semanaNormalizada,
+        origen: 'conteo',
         dojos: reg.dojos || 0,
         pendejos: reg.pendejos || 0,
         mimidos: reg.mimidos || 0,
@@ -161,6 +163,13 @@ router.put('/:id', requireAuth, async (req, res) => {
     const registro = await RegistroSemanal.findById(id);
     if (!registro) {
       return res.status(404).json({ message: 'Registro no encontrado' });
+    }
+
+    // Los movimientos de apuestas son un registro contable: no se editan a mano.
+    if (registro.origen === 'apuesta') {
+      return res.status(400).json({
+        message: 'Los cambios generados por apuestas no se editan; resuelve o cancela la apuesta original'
+      });
     }
 
     // Guardar valores anteriores para el historial
