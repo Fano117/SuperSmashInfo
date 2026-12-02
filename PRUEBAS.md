@@ -6,7 +6,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 **Última actualización:** 2026-12-02
 **Commit de referencia:** rama `main` (ver `git log`)
 **Entorno de verificación:** Windows, Node.js + npm, Expo SDK 54, sin emulador ni dispositivo.
-**Total:** 74 pruebas manuales (PR-01…PR-74) + 12 verificaciones automáticas (A-01…A-12).
+**Total:** 75 pruebas manuales (PR-01…PR-75) + 13 verificaciones automáticas (A-01…A-13).
 
 ---
 
@@ -36,6 +36,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | A-10 | **Integridad de apuestas** | Backend local + MongoDB real con 5 usuarios temporales y limpieza posterior | ✅ 4 × 0.5 dojos → +1.5/−0.5; doble resolución → 409 sin duplicar; mimidos → perdedor +1.5; sin saldo → 400; cancelar → 200; suma de puntos conservada |
 | A-11 | **Borrado lógico de jugadores** | Backend local + MongoDB real con usuarios temporales y limpieza posterior | ✅ Deuda/apuesta pendiente → 409; eliminar → desaparece de usuarios/tabla/banco; historial conserva el nombre; conteo de eliminado → 400 sin escrituras parciales; mismo nombre reactiva con puntos a cero |
 | A-12 | **Fotos persistentes** | Backend local + MongoDB real: subir/devolver/eliminar PNG y compatibilidad con foto en disco | ✅ Bytes y `Content-Type` idénticos; el listado no expone el binario; eliminar foto/usuario → 404; las fotos antiguas en `/uploads` se siguen sirviendo |
+| A-13 | **Regla de semana** | `node -e` con 8 fechas límite sobre `semanaService.etiquetaSemana()` | ✅ 1 y 7 de enero → S1; 8 de enero → S2; 31 de diciembre (normal y bisiesto) → S53; sin desfases por DST |
 
 > **Limitación:** no hay tests unitarios ni de integración en el repo (backlog B-21/B-22).
 > Las verificaciones anteriores cubren compilación y tipos, **no comportamiento en ejecución**.
@@ -142,7 +143,8 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | PR-71 | **Reactivar nombre** | Crear un jugador con el nombre de uno eliminado | Se reactiva el mismo jugador con puntos y deuda a cero | ⬜ |
 | PR-72 | **Foto persiste** | Subir una foto → reiniciar el backend (o redesplegar) → reabrir la app | La foto sigue visible (se sirve desde la base de datos) | ⬜ |
 | PR-73 | **Reemplazar foto** | Subir una segunda foto al mismo jugador | Se muestra la nueva sin caché vieja (URL con `?v=`) | ⬜ |
-| PR-74 | **Foto perdida** | Forzar una `fotoUrl` que no exista | El avatar 8-bit aparece en lugar de un hueco | ⬜ |
+| PR-74 | **Foto perdida** | Forzar una `fotoUrl` que no exista | El avatar 8-bit aparece en lugar de un hueco |
+| PR-75 | **Exportar Excel** | Pulsar Exportar en Tabla global | Se abre/descarga el `SMASH_2025.xlsx` real del backend | ⬜ |
 
 ### 2.8 Tabla global y exportación (prioridad media)
 
@@ -202,11 +204,11 @@ en [`docs/02-REQUISITOS.md`](./docs/02-REQUISITOS.md).
 | B-05 | ~~Cascada/soft-delete al eliminar usuario (H-15)~~ ✅ **Hecho 2026-12-02** | 🔴 P0 |
 | B-06 | ~~Persistir fotos fuera del disco efímero (H-16)~~ ✅ **Hecho 2026-12-02** | 🔴 P0 |
 | B-08 | Operaciones atómicas con `$inc`/transacciones (H-06) — apuestas hechas, faltan conteo/banco | 🟠 P1 |
-| B-09 | Unificar el cálculo de `total` (H-12) | 🟠 P1 |
+| B-09 | ~~Unificar el cálculo de `total` (H-12)~~ ✅ **Hecho 2026-12-02** | 🟠 P1 |
 | B-10 | Validación de entrada con `express-validator` (H-09) | 🟠 P1 |
 | B-11 | Manejo centralizado de errores (H-08) | 🟠 P1 |
 | B-12 | Validar `avatar` contra catálogo (H-19) | 🟠 P1 |
-| B-13 | Semana ISO correcta (H-10) | 🟠 P1 |
+| B-13 | ~~Semana ISO correcta (H-10)~~ ✅ **Hecho 2026-12-02** (regla propia documentada) | 🟠 P1 |
 | B-14…B-20 | Paginación, edición de apuestas, reportes, toasts, rifa en backend, panel web | 🟡 P2 |
 | B-21, B-22 | Tests unitarios y de integración | 🟢 P3 |
 | B-23…B-28 | CI/CD, Docker, TypeScript en backend, helmet/rate-limit, logs, OpenAPI | 🟢 P3 |

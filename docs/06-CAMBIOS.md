@@ -7,6 +7,59 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-02 — B-09: un solo cálculo de `total` y exportación real (H-12)
+
+**Tipo:** mantenibilidad / correctitud
+**Motivo:** `tabla.tsx` recalculaba el total (`dojos − pendejos − mimidos − castitontos`) además del
+virtual del backend: dos fuentes de verdad para `RN-01`. Además, el botón **Exportar** mostraba un
+mensaje obsoleto ("configura el backend") aunque `GET /api/tabla-global/exportar` ya genera el XLSX.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `mobile/app/(tabs)/tabla.tsx` | Usa `usuario.total` del backend y solo ordena; no recalcula. El botón de exportar abre el XLSX real en el navegador (`Linking.openURL`). |
+| `mobile/services/api.ts` | Nuevo `getExportUrl()` con la URL pública del XLSX. |
+
+### Verificación realizada
+
+```text
+cd mobile && npx tsc --noEmit → OK
+cd mobile && npm run lint     → 0 errores/warnings
+```
+
+> La descarga del archivo en dispositivo queda pendiente en `PR-75` (requiere abrir el navegador).
+
+---
+
+## 2026-12-02 — B-13: regla de semana fijada y segura ante DST (H-10)
+
+**Tipo:** correctitud / documentación
+**Motivo:** la semana se calculaba con `Math.floor((hoy - 1 de enero) / 24 h)`, lo que podía desviarse
+un día cuando cambia el horario de verano (el día dura 23 o 25 h). Además no estaba escrito en `docs/`
+que la semana es una **regla propia** (semana 1 = 1–7 de enero) y no ISO-8601.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `backend/src/services/semanaService.js` | `etiquetaSemana()` calcula los días con `Date.UTC(año, mes, día)` y redondeo: inmune a DST. |
+| `mobile/app/(tabs)/conteo.tsx` | Misma fórmula (días UTC) y comentario que apunta a `semanaService.js`. |
+| `docs/` | Se documenta la regla propia (SRS, requisitos RN-02, hallazgo H-10) y se descarta migrar a ISO-8601 para no romper las etiquetas históricas. |
+
+### Verificación realizada
+
+```text
+node -e "require('./src/services/semanaService')…" con 8 fechas límite → OK
+  2026-01-01 → 2026-S1; 2026-01-07 → 2026-S1; 2026-01-08 → 2026-S2
+  2026-03-08 → 2026-S10; 2026-07-01 → 2026-S26; 2026-09-07 → 2026-S36
+  2026-12-31 → 2026-S53; 2024-12-31 → 2024-S53
+cd mobile && npx tsc --noEmit → OK
+cd mobile && npm run lint     → 0 errores/warnings
+```
+
+---
+
 ## 2026-12-02 — B-06: fotos de perfil persistentes en MongoDB (H-16)
 
 **Tipo:** correctitud / datos

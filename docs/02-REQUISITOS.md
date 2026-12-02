@@ -88,7 +88,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | ID | Regla |
 |----|-------|
 | RN-01 | `total = dojos − pendejos − mimidos − castitontos`; `chescos` neutral. |
-| RN-02 | Un jugador no puede registrar `dojos > 0` dos veces en la misma semana. |
+| RN-02 | Un jugador no puede registrar `dojos > 0` dos veces en la misma semana. La semana es una regla propia del Dojo: `AAAA-Snn` con la semana 1 = 1–7 de enero (no ISO-8601), calculada igual en backend (`semanaService.js`) y cliente (`conteo.tsx`); el año termina en `S52` o `S53`. |
 | RN-03 | Semana en formato `AAAA-Snn`. |
 | RN-04 | Apuesta: todos aportan `cantidad`; el elegido recibe `cantidad × nºPerdedores` y el resto pierde `cantidad`. Con `dojos` el elegido es el ganador; con el resto de categorías, el perdedor. Solo con puntos existentes y sin duplicados. |
 | RN-05 | Pago de deuda: `banco += monto`, `deuda = max(0, deuda − monto)`. |
@@ -139,11 +139,11 @@ Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
 |----|-------|------------------------|----------|
 | B-07 | ~~**Arreglar guardado de highscores (H-05).**~~ **Hecho (2026-12-01):** selector de jugador en Arcade que asigna `jugadorActivo`. | Jugar con un jugador guarda su récord en servidor. | `app/(tabs)/minijuego.tsx`, `components/games/*` |
 | B-08 | **Operaciones atómicas** con `$inc`/transacciones en puntos, banco y resoluciones. **Parcial (2026-12-02):** apuestas resueltas con `$inc` + guarda de saldo; quedan `conteoSemanal.js` y `banco.js`. | Sin pérdidas por concurrencia. | `conteoSemanal.js`, `banco.js`, `apuestas.js` |
-| B-09 | **Unificar cálculo de `total`** en un solo lugar (backend) y consumirlo. | El cliente no recalcula; usa `usuario.total`. | `tabla.tsx`, `tablaGlobal.js` |
+| B-09 | ~~**Unificar cálculo de `total`.**~~ **Hecho (2026-12-02):** `tabla.tsx` usa el virtual `usuario.total` del backend (y ordena por él); ya no recalcula. La exportación abre el XLSX real del backend en el navegador. | El cliente no recalcula; usa `usuario.total`. | `mobile/app/(tabs)/tabla.tsx`, `mobile/services/api.ts` |
 | B-10 | **Validación de entrada** con `express-validator` (dependencia ya instalada pero sin uso). | Payloads inválidos → 422 con detalle. | `backend/src/routes/*` |
 | B-11 | **Manejo centralizado de errores coherente.** Hoy las rutas capturan y responden; el `errorHandler` global casi no se usa. | Errores homogéneos `{ success, message }`. | `errorHandler.js`, rutas |
 | B-12 | **Validar `avatar` contra catálogo** en backend. | Avatar inválido → 400. | `models/Usuario.js` |
-| B-13 | **Semana ISO correcta** (actualmente aproximada). | Semana coincide con ISO-8601 (o se define una regla propia). | `app/(tabs)/conteo.tsx` |
+| B-13 | ~~**Semana ISO correcta**~~ **Hecho (2026-12-02):** se documenta y fija la regla propia (`AAAA-Snn`, semana 1 = 1–7 de enero), idéntica en backend y cliente y calculada con días UTC para que el DST no la desplace. No se migra a ISO-8601 para no romper las etiquetas históricas. | Semana definida y consistente en ambos lados. | `backend/src/services/semanaService.js`, `mobile/app/(tabs)/conteo.tsx` |
 
 ### 3.3 P2 — Mejoras funcionales
 

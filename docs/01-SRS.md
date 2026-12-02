@@ -118,14 +118,18 @@ Arquitectura **cliente–servidor** en dos capas:
 - El **banco es un documento singleton** (`findOne`), no una colección de cuentas.
 - Los puntos admiten **decimales** (incrementos de 0.5). Las apuestas **no** dejan saldos negativos:
   solo se apuesta con los puntos que ya tiene cada jugador.
-- La **semana** es un `String` (`AAAA-Snn`), no una fecha real (implicación en §2.7 y hallazgo H-04).
-- La subida de fotos usa almacenamiento **efímero** de disco (se pierde al redesplegar en Render).
+- La **semana** es un `String` (`AAAA-Snn`), no una fecha real: regla propia donde la semana 1 son
+  los días 1–7 de enero y el año termina en `S52`/`S53`. Backend (`semanaService.js`) y cliente
+  (`conteo.tsx`) usan la misma fórmula en días UTC. No se migra a ISO-8601 para no romper las
+  etiquetas históricas (H-10 documentado; H-04 resuelto).
+- Las fotos de perfil se guardan en **MongoDB** y se sirven por API (el disco de Render es efímero).
 
 ### 2.6 Suposiciones y dependencias
 - El grupo es pequeño (semilla: 4 jugadores; UI soporta N).
 - Un único banco global y un único grupo.
-- El cliente calcula el número de semana ISO de forma aproximada (`(díaDelAño+1)/7`), no ISO-8601 estricta.
-- El endpoint de "últimas dos semanas" depende de la `semana` guardada (ver hallazgo H-04).
+- La semana sigue la **regla propia del Dojo** (`AAAA-Snn`, semana 1 = 1–7 de enero), no ISO-8601;
+  se calcula igual en backend y cliente con días de calendario UTC.
+- El endpoint de "últimas dos semanas" usa las etiquetas `AAAA-Snn` (H-04 resuelto).
 
 ### 2.7 Problemas conocidos a considerar al cambiar el sistema
 | ID | Problema | Impacto |
