@@ -410,6 +410,9 @@ export const exportarExcel = async (): Promise<Blob> => {
   return response.blob();
 };
 
+/** URL pública del XLSX para abrirlo en el navegador (descarga directa). */
+export const getExportUrl = (): string => `${API_URL}/tabla-global/exportar`;
+
 // ============ HIGHSCORES ============
 
 export type GameType = 'flappy-yoshi' | 'snake' | 'tetris' | 'pacman';

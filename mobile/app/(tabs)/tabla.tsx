@@ -1,11 +1,11 @@
-import { StyleSheet, View, Text, ScrollView, ActivityIndicator, Alert, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, Text, ScrollView, ActivityIndicator, Alert, TouchableOpacity, Linking } from 'react-native';
 import { useState, useCallback, useRef } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useApp } from '@/context/AppContext';
 import { SmashColors, SmashSpacing, CategoryLabels } from '@/constants/smashTheme';
 import SmashCard from '@/components/SmashCard';
 import SmashButton from '@/components/SmashButton';
-import { getTablaGlobal } from '@/services/api';
+import { getTablaGlobal, getExportUrl } from '@/services/api';
 import { Usuario } from '@/types';
 import { PacManGame } from '@/components/games';
 
@@ -69,15 +69,9 @@ export default function TablaScreen() {
     try {
       setLoading(true);
       const data = await getTablaGlobal();
-      // Calculate total for each user
-      // Dojos suman, pendejos/mimidos/castitontos restan, chescos son neutrales
-      const dataWithTotal = data.map(u => ({
-        ...u,
-        total: (u.dojos || 0) - (u.pendejos || 0) - (u.mimidos || 0) - (u.castitontos || 0),
-      }));
-      // Sort by total descending
-      dataWithTotal.sort((a, b) => (b.total || 0) - (a.total || 0));
-      setUsuariosTabla(dataWithTotal);
+      // El total es el virtual del backend (fuente de verdad, RN-01); no se recalcula aquí.
+      const ordenados = [...data].sort((a, b) => (b.total ?? 0) - (a.total ?? 0));
+      setUsuariosTabla(ordenados);
     } catch {
       Alert.alert('❌ ERROR', 'Error al cargar tabla');
     } finally {
@@ -88,14 +82,10 @@ export default function TablaScreen() {
   const handleExportar = async () => {
     try {
       setExportando(true);
-      // For now, just show an alert that Excel export requires backend setup
-      Alert.alert(
-        '📥 EXPORTAR',
-        'La exportación a Excel está disponible desde el backend en /api/tabla-global/exportar. Por favor configura el backend para usar esta funcionalidad.',
-        [{ text: 'OK' }]
-      );
+      // El XLSX lo genera el backend; se abre en el navegador para guardarlo.
+      await Linking.openURL(getExportUrl());
     } catch {
-      Alert.alert('❌ ERROR', 'Error al exportar Excel');
+      Alert.alert('❌ ERROR', 'No se pudo abrir la exportación a Excel');
     } finally {
       setExportando(false);
     }
