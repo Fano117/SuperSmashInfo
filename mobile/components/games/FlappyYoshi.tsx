@@ -461,7 +461,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   sky: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   cloud: {
     position: 'absolute',
@@ -520,7 +520,7 @@ const styles = StyleSheet.create({
     fontSize: 20,
   },
   messageOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.6)',
     justifyContent: 'center',
     alignItems: 'center',

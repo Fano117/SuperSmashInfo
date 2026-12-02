@@ -748,7 +748,7 @@ const styles = StyleSheet.create({
   },
   // Fondo
   background: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 0,
   },
   sky: {

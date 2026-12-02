@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
     borderRadius: CELL_SIZE / 2,
   },
   messageOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(155, 188, 15, 0.9)',
     justifyContent: 'center',
     alignItems: 'center',

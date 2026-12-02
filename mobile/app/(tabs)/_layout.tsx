@@ -27,6 +27,7 @@ function TabIcon({ name, focused }: { name: string; focused: boolean }) {
 export default function TabLayout() {
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         tabBarActiveTintColor: SmashColors.gold,
         tabBarInactiveTintColor: SmashColors.textSecondary,
@@ -76,7 +77,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="tabla"
         options={{
-          href: null, // Ocultar del tab bar
+          // `href: null` deja la pestaña no navegable en Expo Router 58; solo se oculta su botón.
+          tabBarItemStyle: { display: 'none' },
           title: 'Tabla',
           headerTitle: 'TABLA GLOBAL',
           headerStyle: { ...styles.header, backgroundColor: '#1a1a1a' },
