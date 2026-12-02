@@ -67,9 +67,12 @@ export default function ConteoScreen() {
   }>({});
   const [guardando, setGuardando] = useState(false);
   const [semana] = useState(() => {
+    // Misma regla que backend/src/services/semanaService.js: semana 1 = 1–7 de enero,
+    // en días de calendario UTC para que el DST no desplace la etiqueta.
     const hoy = new Date();
-    const inicioAno = new Date(hoy.getFullYear(), 0, 1);
-    const dias = Math.floor((hoy.getTime() - inicioAno.getTime()) / (24 * 60 * 60 * 1000));
+    const inicioAno = Date.UTC(hoy.getFullYear(), 0, 1);
+    const diaActual = Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+    const dias = Math.round((diaActual - inicioAno) / (24 * 60 * 60 * 1000));
     return `${hoy.getFullYear()}-S${Math.ceil((dias + 1) / 7)}`;
   });
 

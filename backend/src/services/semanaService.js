@@ -16,11 +16,17 @@ const MS_POR_DIA = 24 * 60 * 60 * 1000;
 
 /**
  * Etiqueta de semana (`AAAA-Snn`) de una fecha, con la misma regla que usa la app.
+ *
+ * Regla propia del Dojo (no ISO-8601): la semana 1 empieza el 1 de enero y cada
+ * semana son 7 días, así que el año siempre termina en `S52` o `S53`.
+ * Se calcula con días de calendario en UTC para que el cambio de horario (DST)
+ * no desplace la etiqueta un día.
  */
 function etiquetaSemana(fecha = new Date()) {
   const anio = fecha.getFullYear();
-  const inicioAnio = new Date(anio, 0, 1);
-  const dias = Math.floor((fecha.getTime() - inicioAnio.getTime()) / MS_POR_DIA);
+  const inicioAnio = Date.UTC(anio, 0, 1);
+  const diaActual = Date.UTC(anio, fecha.getMonth(), fecha.getDate());
+  const dias = Math.round((diaActual - inicioAnio) / MS_POR_DIA);
   return `${anio}-S${Math.ceil((dias + 1) / 7)}`;
 }
 
