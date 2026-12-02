@@ -11,25 +11,9 @@ const requireAuth = require('../middleware/requireAuth');
 // pero su historial sigue resolviendo referencias.
 const SOLO_ACTIVOS = { activo: { $ne: false } };
 
-// Configurar almacenamiento de multer para fotos de perfil
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const uploadDir = path.join(__dirname, '../../uploads/avatars');
-    // Crear directorio si no existe
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-    cb(null, uploadDir);
-  },
-  filename: (req, file, cb) => {
-    // Nombre único: usuarioId-timestamp.extension
-    const ext = path.extname(file.originalname);
-    cb(null, `${req.params.id}-${Date.now()}${ext}`);
-  }
-});
-
+// Mantener en memoria: la foto se persiste en MongoDB (disco efímero en producción).
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB máximo
   fileFilter: (req, file, cb) => {
     const allowedTypes = /jpeg|jpg|png|gif|webp/;
@@ -42,6 +26,20 @@ const upload = multer({
     }
   }
 });
+
+/** Ruta absoluta de una foto antigua guardada en disco (formato `/uploads/avatars/...`). */
+const rutaFotoLegacy = (fotoUrl) => {
+  if (!fotoUrl || !fotoUrl.startsWith('/uploads/')) return null;
+  return path.join(__dirname, '../../uploads/avatars', path.basename(fotoUrl));
+};
+
+/** Borra del disco una foto antigua si todavía existe. */
+const borrarFotoLegacy = (fotoUrl) => {
+  const ruta = rutaFotoLegacy(fotoUrl);
+  if (ruta && fs.existsSync(ruta)) {
+    fs.unlinkSync(ruta);
+  }
+};
 
 // GET /api/usuarios - Obtener todos los usuarios activos
 router.get('/', async (req, res) => {
@@ -175,16 +173,13 @@ router.delete('/:id', requireAuth, async (req, res) => {
       });
     }
 
-    // Borrar la foto del disco (el historial se conserva en la base de datos).
-    if (usuario.fotoUrl) {
-      const fotoPath = path.join(__dirname, '../../uploads/avatars', path.basename(usuario.fotoUrl));
-      if (fs.existsSync(fotoPath)) {
-        fs.unlinkSync(fotoPath);
-      }
-    }
+    // Borrar la foto (el historial se conserva en la base de datos).
+    borrarFotoLegacy(usuario.fotoUrl);
 
     usuario.activo = false;
     usuario.fotoUrl = null;
+    usuario.fotoData = undefined;
+    usuario.fotoMime = undefined;
     await usuario.save();
 
     res.json({ message: 'Usuario eliminado' });
@@ -205,6 +200,38 @@ router.get('/:id/historial', async (req, res) => {
   }
 });
 
+// GET /api/usuarios/:id/foto - Servir la foto (desde MongoDB o desde disco legado)
+router.get('/:id/foto', async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Identificador inválido' });
+    }
+
+    const usuario = await Usuario.findById(req.params.id)
+      .select('+fotoData +fotoMime fotoUrl');
+    if (!usuario) {
+      return res.status(404).json({ message: 'Usuario no encontrado' });
+    }
+
+    if (usuario.fotoData && usuario.fotoData.length > 0) {
+      res.set('Content-Type', usuario.fotoMime || 'image/jpeg');
+      res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      return res.send(usuario.fotoData);
+    }
+
+    // Compatibilidad: fotos subidas antes de guardarlas en la base de datos.
+    const legacy = rutaFotoLegacy(usuario.fotoUrl);
+    if (legacy && fs.existsSync(legacy)) {
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(legacy);
+    }
+
+    return res.status(404).json({ message: 'Foto no encontrada' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 // POST /api/usuarios/:id/foto - Subir foto de perfil
 router.post('/:id/foto', requireAuth, upload.single('foto'), async (req, res) => {
   try {
@@ -212,36 +239,31 @@ router.post('/:id/foto', requireAuth, upload.single('foto'), async (req, res) =>
       return res.status(400).json({ message: 'No se envió ninguna foto' });
     }
 
-    const usuario = await Usuario.findById(req.params.id);
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Identificador inválido' });
+    }
+
+    const usuario = await Usuario.findById(req.params.id).select('+fotoData +fotoMime');
     if (!usuario) {
-      // Eliminar archivo subido si el usuario no existe
-      fs.unlinkSync(req.file.path);
       return res.status(404).json({ message: 'Usuario no encontrado' });
     }
 
-    // Eliminar foto anterior si existe
-    if (usuario.fotoUrl) {
-      const oldPhotoPath = path.join(__dirname, '../../uploads/avatars', path.basename(usuario.fotoUrl));
-      if (fs.existsSync(oldPhotoPath)) {
-        fs.unlinkSync(oldPhotoPath);
-      }
-    }
+    // Eliminar foto anterior en disco (si venía del almacenamiento antiguo)
+    borrarFotoLegacy(usuario.fotoUrl);
 
-    // Guardar la URL relativa de la foto
-    const fotoUrl = `/uploads/avatars/${req.file.filename}`;
-    usuario.fotoUrl = fotoUrl;
+    // Guardar la foto en MongoDB: el disco del contenedor es efímero.
+    // La versión en la URL evita que la app muestre una foto cacheada.
+    usuario.fotoData = req.file.buffer;
+    usuario.fotoMime = req.file.mimetype;
+    usuario.fotoUrl = `/api/usuarios/${usuario._id}/foto?v=${Date.now()}`;
     await usuario.save();
 
     res.json({
       message: 'Foto subida correctamente',
-      fotoUrl: fotoUrl,
+      fotoUrl: usuario.fotoUrl,
       usuario
     });
   } catch (error) {
-    // Eliminar archivo en caso de error
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
-    }
     res.status(500).json({ message: error.message });
   }
 });
@@ -249,19 +271,21 @@ router.post('/:id/foto', requireAuth, upload.single('foto'), async (req, res) =>
 // DELETE /api/usuarios/:id/foto - Eliminar foto de perfil
 router.delete('/:id/foto', requireAuth, async (req, res) => {
   try {
-    const usuario = await Usuario.findById(req.params.id);
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Identificador inválido' });
+    }
+
+    const usuario = await Usuario.findById(req.params.id).select('+fotoData +fotoMime');
     if (!usuario) {
       return res.status(404).json({ message: 'Usuario no encontrado' });
     }
 
-    if (usuario.fotoUrl) {
-      const photoPath = path.join(__dirname, '../../uploads/avatars', path.basename(usuario.fotoUrl));
-      if (fs.existsSync(photoPath)) {
-        fs.unlinkSync(photoPath);
-      }
-      usuario.fotoUrl = null;
-      await usuario.save();
-    }
+    borrarFotoLegacy(usuario.fotoUrl);
+
+    usuario.fotoUrl = null;
+    usuario.fotoData = undefined;
+    usuario.fotoMime = undefined;
+    await usuario.save();
 
     res.json({ message: 'Foto eliminada', usuario });
   } catch (error) {

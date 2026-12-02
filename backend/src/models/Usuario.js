@@ -39,6 +39,16 @@ const usuarioSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  // La foto se guarda en MongoDB para sobrevivir a los redespliegues de Render
+  // (el disco del contenedor es efímero). `select: false` evita enviarla en los listados.
+  fotoData: {
+    type: Buffer,
+    select: false
+  },
+  fotoMime: {
+    type: String,
+    select: false
+  },
   // Borrado lógico: el jugador desaparece de las listas pero conserva su historial
   // (registros semanales, apuestas resueltas y highscores siguen apuntando a él).
   activo: {
