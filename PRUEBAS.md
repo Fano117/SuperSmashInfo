@@ -3,10 +3,10 @@
 Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ejecutadas** y
 **pruebas manuales pendientes**.
 
-**Última actualización:** 2026-12-01
+**Última actualización:** 2026-12-02
 **Commit de referencia:** rama `main` (ver `git log`)
 **Entorno de verificación:** Windows, Node.js + npm, Expo SDK 54, sin emulador ni dispositivo.
-**Total:** 62 pruebas manuales (PR-01…PR-62) + 9 verificaciones automáticas (A-01…A-09).
+**Total:** 68 pruebas manuales (PR-01…PR-68) + 10 verificaciones automáticas (A-01…A-10).
 
 ---
 
@@ -33,6 +33,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | A-07 | **Backend en vivo** | `npm start` + `GET /health` + login real + mutaciones sin token | ✅ Mongo conectado; login 200; `/banco/pago`, `/conteo-semanal/batch` y `/apuestas` → 401 |
 | A-08 | **Mutaciones restantes (B-02)** | Backend en vivo: `POST/PUT/DELETE` de usuarios, dojo-rifa, highscores y cancelar apuesta | ✅ sin token → 401; con token → 404/400 de validación (no 401); `GET` sigue en 200 |
 | A-09 | **Ruleta de la pantalla de carga** | Build web apuntando a una API inexistente + captura en navegador | ✅ 4 jugadores, eliminación por giro, campeón y reinicio; sin errores propios en consola |
+| A-10 | **Integridad de apuestas** | Backend local + MongoDB real con 5 usuarios temporales y limpieza posterior | ✅ 4 × 0.5 dojos → +1.5/−0.5; doble resolución → 409 sin duplicar; mimidos → perdedor +1.5; sin saldo → 400; cancelar → 200; suma de puntos conservada |
 
 > **Limitación:** no hay tests unitarios ni de integración en el repo (backlog B-21/B-22).
 > Las verificaciones anteriores cubren compilación y tipos, **no comportamiento en ejecución**.
@@ -115,10 +116,16 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 
 | ID | Prueba | Pasos | Resultado esperado | Estado |
 |----|--------|-------|--------------------|--------|
-| PR-24 | **Crear apuesta** | 2+ participantes, tipo, cantidad → contraseña | Apuesta creada en estado `pendiente` | ⬜ |
-| PR-25 | **Resolver apuesta** | Elegir ganador | Ganador +`cantidad × nºPerdedores`; perdedores −`cantidad` | ⬜ |
-| PR-26 | **Ganador no participante** | Forzar ganador fuera de la lista | Error 400 y apuesta sigue `pendiente` | ⬜ |
-| PR-27 | **Cancelar** | Cancelar una apuesta pendiente | Estado `cancelada`; una resuelta no se puede cancelar | ⬜ |
+| PR-24 | **Crear apuesta** | 2+ participantes, tipo, cantidad → contraseña | Apuesta creada en estado `pendiente` con la semana actual | ⬜ |
+| PR-25 | **Resolver apuesta de dojos** | 4 jugadores × 0.5 dojos → elegir ganador | Ganador **+1.5**; cada perdedor **−0.5**; la suma se conserva | ⬜ |
+| PR-26 | **Ganador no participante** | Forzar ganador fuera de la lista | Error 400 y apuesta sigue `pendiente`, sin mover puntos | ⬜ |
+| PR-27 | **Cancelar** | Cancelar una apuesta pendiente | Estado `cancelada`; una resuelta no se puede cancelar (409) | ⬜ |
+| PR-63 | **Apuesta de mimidos** | 4 jugadores × 0.5 mimidos → la interfaz debe decir "PERDEDOR" | El perdedor recibe **+1.5** mimidos; el resto **−0.5** | ⬜ |
+| PR-64 | **Sin saldo** | Apostar 0.5 cuando un jugador tiene 0.4 | Aviso con el nombre y botón bloqueado; la API responde 400 sin crear | ⬜ |
+| PR-65 | **Doble toque al resolver** | Tocar dos veces "Confirmar" (o dos dispositivos) | Solo un movimiento; el segundo intento responde 409 y no duplica | ⬜ |
+| PR-66 | **Decimales** | Escribir `0,5` y `0.5` | Ambos se aceptan y el pozo muestra 2 decimales sin ruido | ⬜ |
+| PR-67 | **Cancelación real** | Crear → cancelar → intentar resolver | La API cancela (200), no mueve puntos y la apuesta ya no se resuelve | ⬜ |
+| PR-68 | **Historial separado** | Resolver una apuesta → abrir historial reciente y completo | El conteo normal va en su tabla; la apuesta aparece en "🎲 CAMBIOS POR APUESTAS" con +/− y no se puede editar | ⬜ |
 
 ### 2.7 Usuarios y perfil (prioridad media)| ID | Prueba | Pasos | Resultado esperado | Estado |
 |----|--------|-------|--------------------|--------|
@@ -182,11 +189,11 @@ en [`docs/02-REQUISITOS.md`](./docs/02-REQUISITOS.md).
 |----|------|-----------|
 | B-01 | ~~Mover la autenticación al backend~~ ✅ **Hecho 2026-12-01** | 🔴 P0 |
 | B-02 | ~~Autorización/roles en operaciones sensibles~~ ✅ **Hecho 2026-12-01** | 🔴 P0 |
-| B-03 | Corregir el filtro de "últimas dos semanas" (H-04) | 🔴 P0 |
-| B-04 | Validar saldo en apuestas (H-07) | 🔴 P0 |
+| B-03 | ~~Corregir el filtro de "últimas dos semanas" (H-04)~~ ✅ **Hecho 2026-12-02** | 🔴 P0 |
+| B-04 | ~~Validar saldo en apuestas (H-07)~~ ✅ **Hecho 2026-12-02** | 🔴 P0 |
 | B-05 | Cascada/soft-delete al eliminar usuario (H-15) | 🔴 P0 |
 | B-06 | Persistir fotos fuera del disco efímero (H-16) | 🔴 P0 |
-| B-08 | Operaciones atómicas con `$inc`/transacciones (H-06) | 🟠 P1 |
+| B-08 | Operaciones atómicas con `$inc`/transacciones (H-06) — apuestas hechas, faltan conteo/banco | 🟠 P1 |
 | B-09 | Unificar el cálculo de `total` (H-12) | 🟠 P1 |
 | B-10 | Validación de entrada con `express-validator` (H-09) | 🟠 P1 |
 | B-11 | Manejo centralizado de errores (H-08) | 🟠 P1 |

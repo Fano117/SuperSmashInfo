@@ -101,8 +101,11 @@ Opciones:
 - `GET /api/banco/usuarios` - Deudas por usuario
 
 ### Apuestas
-- `POST /api/apuestas` - Crear apuesta
-- `POST /api/apuestas/:id/resolver` - Resolver apuesta
+- `GET /api/apuestas` - Listar apuestas
+- `GET /api/apuestas/historial` - Apuestas resueltas (últimas 20)
+- `POST /api/apuestas` - Crear apuesta (2+ jugadores, saldo validado)
+- `POST /api/apuestas/:id/resolver` - Resolver apuesta (atómica, sin duplicados)
+- `DELETE /api/apuestas/:id` - Cancelar apuesta pendiente
 
 ## Scripts Disponibles
 

@@ -20,7 +20,7 @@ Este paquete documental es la base para **mantener, corregir y evolucionar** la 
 
 | Documento | Contenido |
 |---|---|
-| [`PRUEBAS.md`](../PRUEBAS.md) | Estado de las pruebas: verificaciones automáticas ejecutadas y checklist de pruebas manuales pendientes (PR-01…PR-46). |
+| [`PRUEBAS.md`](../PRUEBAS.md) | Estado de las pruebas: verificaciones automáticas ejecutadas y checklist de pruebas manuales pendientes (PR-01…PR-68). |
 | [`AGENTS.md`](../AGENTS.md) | Reglas permanentes del proyecto para todos los agentes. |
 
 ## Resumen ejecutivo
@@ -46,4 +46,4 @@ Este paquete documental es la base para **mantener, corregir y evolucionar** la 
 
 ---
 
-_Generado el 2026-12-01. Repositorio:_ `https://github.com/Fano117/SuperSmashInfo`.
+_Generado el 2026-12-01; actualizado el 2026-12-02. Repositorio:_ `https://github.com/Fano117/SuperSmashInfo`.

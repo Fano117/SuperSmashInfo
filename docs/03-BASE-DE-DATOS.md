@@ -122,6 +122,7 @@ erDiagram
 | Usuario → Highscore | 1 : N (pero único por juego) | `Highscore.usuario: ObjectId ref` + índice único compuesto | Sin cascada |
 | Usuario ↔ Apuesta | N : M | `Apuesta.participantes: [ObjectId ref]` | Sin cascada |
 | Usuario → Apuesta (ganador) | 1 : 0..1 | `Apuesta.ganador: ObjectId ref` | — |
+| Apuesta → RegistroSemanal | 1 : N | `RegistroSemanal.apuesta: ObjectId ref` | Movimientos de la apuesta en el historial (`origen: 'apuesta'`) |
 | RegistroSemanal → Modificacion | 1 : N | **Embebido** (`historialModificaciones[]`) | Se borra con el documento |
 | DojoRifa → ResultadoRifa | 1 : N | **Embebido** (`resultados[]`) | Se borra con el documento |
 | Banco → Transaccion | 1 : N (conceptual) | No hay FK; el banco es un acumulador | — |
@@ -160,6 +161,9 @@ erDiagram
 | `_id` | ObjectId | auto | — | PK |
 | `usuario` | ObjectId → `Usuario` | ✅ | — | FK |
 | `semana` | String | ✅ | — | Formato `AAAA-Snn`. |
+| `origen` | String | — | `'conteo'` | `enum: ['conteo','apuesta']`. Distingue el conteo normal de los movimientos de apuestas. |
+| `apuesta` | ObjectId → `Apuesta` | ❌ | `null` | Apuesta que generó el movimiento (solo si `origen: 'apuesta'`). |
+| `detalle` | String | — | `''` | Texto legible para el historial (p. ej. `Ganó la apuesta (+1.5 dojos)`). |
 | `dojos` | Number | — | `0` | |
 | `pendejos` | Number | — | `0` | |
 | `mimidos` | Number | — | `0` | |
@@ -207,12 +211,18 @@ erDiagram
 | Campo | Tipo | Requerido | Default | Notas |
 |---|---|---|---|---|
 | `_id` | ObjectId | auto | — | |
-| `participantes` | `[ObjectId → Usuario]` | ✅ (cada uno) | — | La regla "≥ 2" se valida en el cliente. |
+| `participantes` | `[ObjectId → Usuario]` | ✅ (cada uno) | — | ≥ 2 y sin repetir; validado en esquema y en la ruta. |
 | `tipoPunto` | String | ✅ | — | `enum: ['dojos','pendejos','chescos','mimidos','castitontos']` |
-| `cantidad` | Number | ✅ | — | Sin mínimo en esquema. |
+| `cantidad` | Number | ✅ | — | `min: 0.01`; se redondea a 2 decimales. |
+| `semana` | String | — | `''` | Semana `AAAA-Snn` en la que se abrió; se usa para el historial. |
 | `ganador` | ObjectId → `Usuario` | ❌ | — | Se asigna al resolver. |
 | `estado` | String | — | `'pendiente'` | `enum: ['pendiente','resuelta','cancelada']` |
+| `cambios` | `[Cambio]` | — | `[]` | Auditoría: un `{ usuario, delta }` por participante al resolver. |
+| `resueltaEn` | Date | ❌ | — | Momento de la resolución. |
 | `createdAt` / `updatedAt` | Date | auto | — | |
+
+**Subdocumento `Cambio`** (`_id: false`): `usuario` (ObjectId → `Usuario`) y `delta` (Number).
+El delta es `+cantidad × nºPerdedores` para el elegido y `−cantidad` para el resto.
 
 **Índices:** no declarados.
 
@@ -296,6 +306,9 @@ db.createCollection("registrosemanals", {
       properties: {
         usuario:      { bsonType: "objectId" },
         semana:       { bsonType: "string", pattern: "^[0-9]{4}-S[0-9]{1,2}$" },
+        origen:       { enum: ["conteo", "apuesta"] },
+        apuesta:      { bsonType: ["objectId", "null"] },
+        detalle:      { bsonType: "string" },
         dojos:        { bsonType: "number" },
         pendejos:     { bsonType: "number" },
         mimidos:      { bsonType: "number" },
@@ -339,9 +352,12 @@ db.createCollection("apuestas", {
       properties: {
         participantes: { bsonType: "array", minItems: 2, items: { bsonType: "objectId" } },
         tipoPunto:     { enum: ["dojos","pendejos","chescos","mimidos","castitontos"] },
-        cantidad:      { bsonType: "number", minimum: 0 },
+        cantidad:      { bsonType: "number", minimum: 0.01 },
+        semana:        { bsonType: "string" },
         ganador:       { bsonType: ["objectId", "null"] },
-        estado:        { enum: ["pendiente","resuelta","cancelada"] }
+        estado:        { enum: ["pendiente","resuelta","cancelada"] },
+        cambios:       { bsonType: "array" },
+        resueltaEn:    { bsonType: ["date", "null"] }
       }
     }
   }
@@ -394,7 +410,8 @@ db.dojorifas.createIndex({ createdAt: -1 });
 | Última rifa | `GET /dojo-rifa/ultima` | `findOne().sort({createdAt:-1}).limit(1)` |
 
 > No se usan transacciones de MongoDB (`session`), por lo que las operaciones multi-documento no son
-> atómicas.
+> atómicas. En apuestas (2026-12-02) se mitigó con reclamo atómico de la resolución, `$inc` condicionado
+> al saldo y rollback de los débitos ya aplicados; queda pendiente el resto de flujos.
 
 ---
 
@@ -402,13 +419,13 @@ db.dojorifas.createIndex({ createdAt: -1 });
 
 | ID | Hallazgo | Recomendación |
 |----|----------|---------------|
-| DB-01 | `semana` es `String`, pero `ultimas-dos-semanas` filtra con `Date` (`$gte`). | Guardar `semana` como `Date` o añadir `fechaInicio: Date` y filtrar por ella. |
+| DB-01 | ~~`semana` es `String`, pero `ultimas-dos-semanas` filtra con `Date` (`$gte`).~~ **Resuelto 2026-12-02:** se filtran las etiquetas `AAAA-Snn` de la semana actual y la anterior (con fallback por `createdAt`). | — |
 | DB-02 | `Highscore.juego` `enum` y `tipoPunto` bien definidos; `Usuario.avatar` sin `enum`. | Validar avatar contra lista o mover a catálogo. |
 | DB-03 | Sin índices en `registrosemanals(usuario,semana)` ni en `apuestas`. | Añadir índices (incluidos en DDL §3). |
 | DB-04 | Sin cascada al borrar usuario. | Soft-delete (`activo:false`) o borrado en cascada controlado. |
 | DB-05 | `Banco` singleton sin garantía de unicidad. | Documento con `_id` fijo (ej. `"global"`) o colección `cuentas`. |
 | DB-06 | `DojoRifa.resultados.jugador` es texto libre (no referencia). | Guardar `usuarioId` además del nombre. |
-| DB-07 | Operaciones multi-documento no atómicas. | Usar `session.startTransaction()` en pagos/apuestas. |
+| DB-07 | Operaciones multi-documento no atómicas. | **Parcial 2026-12-02:** apuestas con reclamo atómico + `$inc` con guarda; usar `session.startTransaction()` en pagos/conteo cuando el despliegue lo permita. |
 
 ---
 

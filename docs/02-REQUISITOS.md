@@ -40,10 +40,10 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RF-BAN-05 | Historial de transacciones | Media | ✅ |
 | RF-BAN-06 | Deudas por jugador | Media | ✅ |
 | RF-BAN-07 | Autorización monetaria | Alta | ✅ (validada en servidor) |
-| RF-APU-01 | Crear apuesta | Media | ✅ |
-| RF-APU-02 | Resolver apuesta | Media | ✅ (sin validar saldo) |
-| RF-APU-03 | Cancelar apuesta | Baja | ✅ |
-| RF-APU-04 | Historial de apuestas | Baja | ✅ |
+| RF-APU-01 | Crear apuesta (2+ jugadores, saldo validado) | Media | ✅ 2026-12-02 |
+| RF-APU-02 | Resolver apuesta (atómica, sin duplicados) | Media | ✅ 2026-12-02 |
+| RF-APU-03 | Cancelar apuesta (solo pendiente) | Baja | ✅ 2026-12-02 |
+| RF-APU-04 | Historial de apuestas + movimientos semanales | Baja | ✅ 2026-12-02 |
 | RF-APU-05 | Ruleta de selección | Media | ✅ |
 | RF-APU-06 | Autorización de apuesta | Media | ✅ (validada en servidor) |
 | RF-HSC-01 | Jugar minijuegos | Baja | ✅ |
@@ -73,7 +73,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RNF-01 | Rendimiento | Carga < 2 s con servidor despierto. | Prueba manual / Lighthouse web. |
 | RNF-02 | Seguridad | Todas las mutaciones exigen auth. | **Cumple** (2026-12-01): contraseña en servidor + token firmado en cada `POST/PUT/DELETE` (H-01 y H-02 resueltos). |
 | RNF-03 | Seguridad | Upload limitado a imágenes ≤ 5 MB. | `multer` fileFilter/limits. |
-| RNF-04 | Integridad | Deuda nunca negativa tras abono. | Cláusula `$set:0` en pago. |
+| RNF-04 | Integridad | Deuda nunca negativa tras abono; las apuestas no dejan saldos negativos. | Cláusula `$set:0` en pago; guarda `$gte` + rollback en apuestas. |
 | RNF-05 | Trazabilidad | Editar registro deja auditoría. | `historialModificaciones`. |
 | RNF-06 | Usabilidad | UI retro coherente, español, alerts. | Revisión visual. |
 | RNF-07 | Compatibilidad | Android/iOS/Web. | Expo managed + `react-native-web`. |
@@ -90,7 +90,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RN-01 | `total = dojos − pendejos − mimidos − castitontos`; `chescos` neutral. |
 | RN-02 | Un jugador no puede registrar `dojos > 0` dos veces en la misma semana. |
 | RN-03 | Semana en formato `AAAA-Snn`. |
-| RN-04 | Apuesta: ganador +`cantidad × nºPerdedores`; perdedores −`cantidad`. Sin límite de saldo. |
+| RN-04 | Apuesta: todos aportan `cantidad`; el elegido recibe `cantidad × nºPerdedores` y el resto pierde `cantidad`. Con `dojos` el elegido es el ganador; con el resto de categorías, el perdedor. Solo con puntos existentes y sin duplicados. |
 | RN-05 | Pago de deuda: `banco += monto`, `deuda = max(0, deuda − monto)`. |
 | RN-06 | Gasto: `banco -= monto` (si hay saldo), `deuda += monto`; se divide entre seleccionados. |
 | RN-07 | Highscore solo sube si es mayor. |
@@ -129,7 +129,7 @@ Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
 | B-01 | ~~**Mover autenticación al backend.**~~ **Hecho (2026-12-01):** `POST /api/auth/login` valida `APP_PASSWORD`, emite token HMAC firmado (12 h) y las mutaciones sensibles exigen `Authorization: Bearer`. La contraseña ya no está en el bundle. | Sin token válido, `POST/PUT` sensibles responden 401. La contraseña no aparece en el código cliente. | `backend/src/routes/auth.js`, `backend/src/middleware/requireAuth.js`, `mobile/components/PasswordModal.tsx`, `mobile/services/api.ts` |
 | B-02 | ~~**Validar propiedad/roles** en operaciones sensibles (pagos, gastos, edición histórica, apuestas).~~ **Hecho (2026-12-01):** todas las mutaciones exigen token; en la app los flujos sensibles piden la contraseña una sola vez por sesión (`useAuthGate`). | Sin token, `POST/PUT/DELETE` responden 401. Solo `GET` es público. | `backend/src/middleware/requireAuth.js`, `mobile/hooks/useAuthGate.ts` |
 | B-03 | ~~**Corregir filtro de semanas (H-04).**~~ **Hecho (2026-12-02):** `semanaService.js` calcula las etiquetas `AAAA-Snn` de esta semana y la anterior; `GET /conteo-semanal/ultimas-dos-semanas` y `GET /tabla-global/resumen` filtran por ellas (con fallback por fecha para datos antiguos). `POST /conteo-semanal[/batch]` valida el formato (H-11). | `ultimas-dos-semanas` devuelve los registros reales de las 2 últimas semanas (verificado: antes 0, ahora 4). | `backend/src/services/semanaService.js`, `conteoSemanal.js`, `tablaGlobal.js` |
-| B-04 | **Validar saldo en apuestas.** No permitir que un perdedor quede negativo (o definir política). | Resolver con saldo insuficiente → 400 o recorte controlado. | `backend/src/routes/apuestas.js` |
+| B-04 | ~~**Validar saldo en apuestas.**~~ **Hecho (2026-12-02):** creación y resolución exigen saldo suficiente; la resolución usa `$inc` con guarda `$gte`, reclamo atómico (409 si ya está resuelta) y rollback si falla un débito. | No se puede apostar sin puntos; doble resolución no duplica; errores devuelven 400/409. | `backend/src/routes/apuestas.js`, `models/Apuesta.js` |
 | B-05 | **Cascada/soft-delete al eliminar usuario.** Resolver registros, transacciones, highscores y apuestas huérfanas. | Borrar usuario no deja referencias colgantes. | `backend/src/routes/usuarios.js` |
 | B-06 | **Persistir fotos fuera del disco efímero** (S3/Cloudinary) o documentar la limitación. | Las fotos sobreviven redespliegues. | `backend/src/routes/usuarios.js`, config storage. |
 
@@ -138,7 +138,7 @@ Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
 | ID | Tarea | Criterio de aceptación | Archivos |
 |----|-------|------------------------|----------|
 | B-07 | ~~**Arreglar guardado de highscores (H-05).**~~ **Hecho (2026-12-01):** selector de jugador en Arcade que asigna `jugadorActivo`. | Jugar con un jugador guarda su récord en servidor. | `app/(tabs)/minijuego.tsx`, `components/games/*` |
-| B-08 | **Operaciones atómicas** con `$inc`/transacciones en puntos, banco y resoluciones. | Sin pérdidas por concurrencia. | `conteoSemanal.js`, `banco.js`, `apuestas.js` |
+| B-08 | **Operaciones atómicas** con `$inc`/transacciones en puntos, banco y resoluciones. **Parcial (2026-12-02):** apuestas resueltas con `$inc` + guarda de saldo; quedan `conteoSemanal.js` y `banco.js`. | Sin pérdidas por concurrencia. | `conteoSemanal.js`, `banco.js`, `apuestas.js` |
 | B-09 | **Unificar cálculo de `total`** en un solo lugar (backend) y consumirlo. | El cliente no recalcula; usa `usuario.total`. | `tabla.tsx`, `tablaGlobal.js` |
 | B-10 | **Validación de entrada** con `express-validator` (dependencia ya instalada pero sin uso). | Payloads inválidos → 422 con detalle. | `backend/src/routes/*` |
 | B-11 | **Manejo centralizado de errores coherente.** Hoy las rutas capturan y responden; el `errorHandler` global casi no se usa. | Errores homogéneos `{ success, message }`. | `errorHandler.js`, rutas |

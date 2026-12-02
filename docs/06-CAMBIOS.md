@@ -7,6 +7,67 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-02 — Apuestas: saldo validado, resolución atómica e historial separado (H-06/H-07, B-04)
+
+**Tipo:** correctitud / integridad / UX
+**Motivo:** la resolución de apuestas restaba y sumaba con `read-modify-save`, sin validar saldo ni
+bloquear dobles envíos. Un doble toque (o dos dispositivos) podía **duplicar puntos**, y un perdedor
+sin saldo quedaba en negativo. Además, los movimientos de apuestas no se distinguían del conteo
+normal en el historial semanal.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `backend/src/routes/apuestas.js` | Validación de participantes/tipo/cantidad; **saldo obligatorio** al crear; **reclamo atómico** al resolver (`pendiente → resuelta`, segunda petición **409**); débitos con `$inc` y filtro `[tipoPunto] >= cantidad`; rollback si falla un débito; movimientos en `RegistroSemanal` con `origen: 'apuesta'`; cancelación atómica. |
+| `backend/src/models/Apuesta.js` | `participantes` valida ≥ 2; `cantidad` con mínimo 0.01 y `Number.isFinite`; nuevos `semana`, `cambios[]` y `resueltaEn`. |
+| `backend/src/models/RegistroSemanal.js` | Nuevos `origen` (`conteo`/`apuesta`), `apuesta` (ref) y `detalle`. |
+| `backend/src/routes/conteoSemanal.js` | Fuerza `origen: 'conteo'` al crear; **bloquea** editar registros de apuestas (400). |
+| `mobile/app/(tabs)/minijuego.tsx` | Etiqueta **GANADOR** con dojos y **PERDEDOR** con el resto; muestra pozo y neto; acepta decimales (coma o punto); avisa y bloquea si falta saldo; cancelación real contra la API; feedback del resultado en pantalla. |
+| `mobile/app/(tabs)/conteo.tsx` | Historial reciente separa el conteo normal de "🎲 CAMBIOS POR APUESTAS"; el historial completo marca las filas de apuesta y oculta su edición; el historial se refresca al volver a la pestaña. |
+| `mobile/types/index.ts`, `mobile/services/api.ts` | Tipos de `Apuesta`/`RegistroSemanal` y `crearApuesta` con `TipoPunto`. |
+
+### Comportamiento
+
+- **2 o más jugadores** (sin repetir). Cada uno debe tener al menos `cantidad` del tipo apostado.
+- **Dojos:** el elegido es el ganador y recibe `cantidad × nºPerdedores`; cada perdedor aporta
+  `cantidad`. Ejemplo: 4 × 0.5 → ganador **+1.5**, perdedores **−0.5**.
+- **Mimidos / pendejos / castitontos / chescos:** el elegido es el **perdedor** y recibe el mismo
+  neto; el resto pierde `cantidad`. La suma de puntos se conserva.
+- La resolución solo puede ocurrir **una vez**; un segundo intento responde **409** sin mover nada.
+- Si el saldo cambió desde la creación, la resolución devuelve **400**, revierte los débitos ya
+  aplicados y deja la apuesta `pendiente`.
+- El historial semanal muestra las apuestas como filas aparte, con `detalle` y el delta; no son
+  editables a mano. Los registros de conteo normal no se mezclan.
+
+### Verificación realizada
+
+```text
+node --check (apuestas.js, Apuesta.js, RegistroSemanal.js, conteoSemanal.js) → OK
+cd mobile && npx tsc --noEmit                                              → OK
+cd mobile && npm run lint                                                  → 0 errores/warnings
+cd mobile && npx expo export --platform web                                → 1111 módulos, 15 rutas
+
+Integración real (backend local + MongoDB, 5 usuarios temporales, limpieza al final):
+  login                                                        → 200
+  crear 4 × 0.5 dojos                                          → 201
+  resolver con no participante                                 → 400 (sin mover puntos)
+  resolver con A                                               → 200; A +1.5, B/C/D -0.5
+  segunda resolución                                           → 409; saldos sin cambios
+  historial semanal                                            → 4 filas origen=apuesta (+1.5 / -0.5)
+  crear con saldo insuficiente                                 → 400
+  4 × 0.5 mimidos (perdedor B)                                 → B +1.5, A/C/D -0.5
+  cancelar pendiente                                           → 200; resolverla → 409; sin cambios
+  apuesta de 2 jugadores                                       → ganador +0.5, perdedor -0.5
+  suma de dojos y mimidos de los temporales                    → se conserva (5 y 5)
+  limpieza                                                     → usuarios/apuestas/registros temporales eliminados
+```
+
+> Pendiente la prueba en dispositivo (`PR-63`…`PR-68`): la lógica de API está verificada, pero el
+> flujo táctil (dobles toques, teclado decimal y feedback visual) requiere dispositivo/emulador.
+
+---
+
 ## 2026-12-02 — B-03: filtro de "últimas 2 semanas" corregido (H-04 y H-11)
 
 **Tipo:** correctitud / datos

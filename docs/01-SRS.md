@@ -87,7 +87,7 @@ Arquitectura **cliente–servidor** en dos capas:
 3. Edición de registros históricos con auditoría (historial de modificaciones).
 4. Ranking global y exportación `.xlsx`.
 5. Gestión de banco: pagos (ahorro / abono a deuda) y gastos (que generan deuda).
-6. Apuestas con transferencia de puntos al ganador.
+6. Apuestas con transferencia de puntos al ganador (dojos) o al perdedor (resto de categorías), sin duplicar puntos.
 7. Minijuegos con highscores persistidos en servidor.
 8. Rifa del Dojo persistida en servidor + historial local.
 
@@ -116,7 +116,8 @@ Arquitectura **cliente–servidor** en dos capas:
 ### 2.5 Restricciones de diseño
 - Base de datos **MongoDB** (documental). No hay migraciones formales; el esquema lo define Mongoose.
 - El **banco es un documento singleton** (`findOne`), no una colección de cuentas.
-- Los puntos admiten **decimales** (incrementos de 0.5) y pueden quedar negativos vía apuestas.
+- Los puntos admiten **decimales** (incrementos de 0.5). Las apuestas **no** dejan saldos negativos:
+  solo se apuesta con los puntos que ya tiene cada jugador.
 - La **semana** es un `String` (`AAAA-Snn`), no una fecha real (implicación en §2.7 y hallazgo H-04).
 - La subida de fotos usa almacenamiento **efímero** de disco (se pierde al redesplegar en Render).
 
@@ -262,18 +263,26 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 ### 3.5 Apuestas (RF-APU)
 
 - **RF-APU-01 — Crear apuesta.**
-  Requiere ≥ 2 participantes, un `tipoPunto` y una `cantidad` > 0. Se crea en estado `pendiente`.
-  _Aceptación:_ `POST /api/apuestas` → `201`.
+  Requiere ≥ 2 participantes (sin repetir), un `tipoPunto` válido y una `cantidad` > 0. Todos los
+  participantes deben tener al menos `cantidad` del tipo apostado. Se crea en estado `pendiente` y se
+  guarda la semana en curso.
+  _Aceptación:_ `POST /api/apuestas` → `201`; si falta saldo o hay datos inválidos → `400`.
 
 - **RF-APU-02 — Resolver apuesta.**
-  El ganador debe ser participante. Cada perdedor pierde `cantidad` del tipo apostado; el ganador
-  gana `cantidad × nºPerdedores`. _Aceptación:_ `POST /api/apuestas/:id/resolver`; estado pasa a `resuelta`.
+  El elegido debe ser participante. Con `dojos` es el **ganador**; con `pendejos`, `mimidos`,
+  `castitontos` o `chescos` es el **perdedor** (recibe el pozo de puntos "malos"). En ambos casos
+  recibe `cantidad × nºPerdedores` y cada perdedor aporta `cantidad`. La resolución es atómica:
+  dobles envíos no duplican puntos y, si un perdedor no tiene saldo, no se mueve nada.
+  _Aceptación:_ `POST /api/apuestas/:id/resolver` → `200`; segunda resolución → `409`.
 
 - **RF-APU-03 — Cancelar apuesta.**
-  No se puede cancelar una resuelta. _Aceptación:_ `DELETE /api/apuestas/:id`; estado `cancelada`.
+  Solo se puede cancelar una apuesta `pendiente`; no mueve puntos. Una resuelta o ya cancelada no se
+  puede cancelar. _Aceptación:_ `DELETE /api/apuestas/:id` → `200`; si no está pendiente → `409`.
 
 - **RF-APU-04 — Historial de apuestas.**
-  Lista apuestas resueltas (últimas 20). _Aceptación:_ `GET /api/apuestas/historial`.
+  Lista apuestas resueltas (últimas 20). Cada resolución deja un movimiento por participante en el
+  historial semanal con `origen: "apuesta"`, `detalle` y el delta aplicado, separado del conteo normal.
+  _Aceptación:_ `GET /api/apuestas/historial` y `GET /api/conteo-semanal/ultimas-dos-semanas`.
 
 - **RF-APU-05 — Ruleta de selección.**
   La ruleta opera en dos modos: `numeros` (2–10 campos) o `integrantes` (nombres de jugadores); el
@@ -446,9 +455,11 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 4. Se refresca banco, jugadores e historial.
 
 ### CU-04 — Resolver apuesta
-1. En **Apuestas**, elige ≥ 2 participantes, tipo de punto y cantidad; confirma con contraseña.
-2. Selecciona al ganador y confirma.
-3. El sistema transfiere puntos y marca la apuesta como resuelta.
+1. En **Apuestas**, elige ≥ 2 participantes, tipo de punto y cantidad. La pantalla muestra el pozo y
+   avisa si alguien no tiene saldo; confirma con contraseña.
+2. Selecciona al **ganador** (dojos) o al **perdedor** (mimidos/pendejos/castitontos/chescos) y confirma.
+3. El sistema valida saldos, transfiere los puntos una sola vez, marca la apuesta como resuelta y
+   registra los movimientos en el historial semanal como apuestas.
 
 ### CU-05 — Guardar una rifa
 1. En **Dojo**, agrega cosas y gira la ruleta; asigna cada resultado a un jugador.
@@ -471,10 +482,10 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 | 3 | Edición histórica con auditoría y ajuste de totales | ✅ |
 | 4 | Ranking global + exportación XLSX | ✅ |
 | 5 | Banco: pagos, abonos y gastos con deuda | ✅ |
-| 6 | Apuestas con transferencia de puntos | ✅ (sin validar saldo) |
+| 6 | Apuestas con transferencia de puntos y validación de saldo | ✅ (2026-12-02; sin duplicados) |
 | 7 | Minijuegos + highscores | ✅ (selector de jugador en Arcade; H-05 resuelto) |
 | 8 | Rifa del dojo persistida | ✅ |
-| 9 | Filtro "últimas dos semanas" | ⚠️ defectuoso (H-04) |
+| 9 | Filtro "últimas dos semanas" | ✅ (H-04 resuelto 2026-12-02) |
 | 10 | Despertar servidor con reintentos | ✅ |
 
 ---
@@ -483,11 +494,11 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 
 | Riesgo | Probabilidad | Impacto | Mitigación sugerida |
 |--------|-------------|---------|---------------------|
-| Contraseña embebida accesible (H-01) | Alta | Alta | Mover auth al backend (token/JWT o PIN validado en servidor). |
-| Filtro de semanas roto (H-04) | Alta | Media | Guardar `semana` como fecha o normalizar comparación. |
-| Saldos negativos por apuestas | Media | Media | Validar saldo antes de resolver. |
+| Contraseña embebida accesible (H-01) | Alta | Alta | ~~Mover auth al backend~~ (resuelto 2026-12-01). |
+| Filtro de semanas roto (H-04) | Alta | Media | ~~Guardar `semana` como fecha o normalizar comparación~~ (resuelto 2026-12-02). |
+| Saldos negativos por apuestas | Media | Media | ~~Validar saldo antes de resolver~~ (resuelto 2026-12-02). |
 | Pérdida de fotos en redespliegue | Alta | Media | Usar almacenamiento externo (S3/Cloudinary). |
-| Condiciones de carrera en puntos | Media | Media | Usar operadores atómicos `$inc`. |
+| Condiciones de carrera en puntos | Media | Media | `$inc` + validación atómica en apuestas (2026-12-02); queda `conteoSemanal`/`banco`. |
 
 *(Detalle completo en `04 — Ingeniería Inversa`.)*
 

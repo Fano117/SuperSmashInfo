@@ -201,12 +201,24 @@ Banco: selecciona jugadores, monto, nota, (checkbox deuda)
 
 ### 3.5 Apuesta
 ```
-Crear: POST /api/apuestas {participantes[], tipoPunto, cantidad} -> pendiente
+Crear: POST /api/apuestas {participantes[], tipoPunto, cantidad}
+  -> valida ids únicos y ≥ 2, tipo, cantidad > 0 (2 decimales)
+  -> exige saldo >= cantidad de cada participante
+  -> pendiente + semana (AAAA-Snn)
 Resolver: POST /api/apuestas/:id/resolver {ganadorId}
-  perdedores: Usuario[tipoPunto] -= cantidad
-  ganador:    Usuario[tipoPunto] += cantidad * nºPerdedores
-  estado = resuelta
+  -> reclamo atómico (estado pendiente -> resuelta); si ya no está pendiente -> 409
+  -> perdedores: $inc(-cantidad) con filtro tipoPunto >= cantidad
+  -> elegido:    $inc(+cantidad * nºPerdedores)
+  -> si un débito falla: rollback de los previos y vuelve a pendiente
+  -> RegistroSemanal(origen:'apuesta', detalle, delta) por participante
+  -> cambios[] en la apuesta
+Cancelar: DELETE /api/apuestas/:id
+  -> solo pendiente (atómico); una resuelta/cancelada -> 409
 ```
+
+> El elegido se llama **ganador** cuando `tipoPunto = dojos` y **perdedor** con el resto de
+> categorías; la aritmética es idéntica. El neto del elegido es `cantidad × nºPerdedores` y cada
+> perdedor aporta `cantidad`, por lo que la suma de puntos se conserva.
 
 ### 3.6 Rifa del Dojo
 ```
@@ -263,8 +275,8 @@ Otros estados viven por pantalla (p. ej. `puntosUsuarios`, `historialSemanas`, `
 |----|----------|-----------|---------|
 | **H-04** | ~~Filtro de semanas compara `String` (`semana`) con `Date`.~~ | **Resuelto 2026-12-02:** `semanaService.filtroUltimasDosSemanas()` compara etiquetas `AAAA-Snn` y añade fallback por `createdAt` para registros antiguos. `conteoSemanal.js` y `tablaGlobal.js` lo usan (ver `06-CAMBIOS.md`). | "Últimas 2 semanas" ya devuelve datos reales (antes: 0 registros). |
 | **H-05** | ~~`jugadorActivo` nunca se asigna; los juegos no guardan highscores desde la pestaña.~~ | **Resuelto 2026-12-01**: `minijuego.tsx` incluye un selector "Jugador para récords" que asigna `jugadorActivo` (ver `06-CAMBIOS.md`). | RF-HSC-03 ya se dispara desde la pantalla. |
-| **H-06** | Puntos y deudas con read-modify-save (no atómico). | `conteoSemanal.js` (`usuario.dojos += ...; save()`), `apuestas.js`. | Condiciones de carrera; pérdida de actualizaciones. |
-| **H-07** | Apuestas sin validar saldo → puntos pueden quedar negativos. | `apuestas.js` resta sin comprobar. | Integridad del juego. |
+| **H-06** | Puntos y deudas con read-modify-save (no atómico). | **Parcial 2026-12-02:** apuestas usan `$inc` con guarda de saldo y reclamo atómico; siguen con read-modify-save `conteoSemanal.js` y `banco.js`. | Condiciones de carrera en conteo/banco; apuestas ya no pierden actualizaciones ni duplican. |
+| **H-07** | ~~Apuestas sin validar saldo → puntos pueden quedar negativos.~~ | **Resuelto 2026-12-02:** creación y resolución validan saldo; los débitos usan `$gte` y hay rollback (ver `06-CAMBIOS.md`). | Integridad del juego; una apuesta sin saldo se rechaza sin mover puntos. |
 | **H-08** | `errorHandler` global casi no se usa; cada ruta hace `try/catch` propio. | Rutas devuelven `res.status(...)` directamente. | Inconsistencia de errores. |
 | **H-09** | `express-validator` declarado pero sin uso. | `backend/package.json`. | Dependencia muerta; sin validación formal. |
 | **H-10** | Semana ISO aproximada: `Math.ceil((díasDelAño+1)/7)`. | `conteo.tsx`. | Desfase en bordes de año/semana. |
