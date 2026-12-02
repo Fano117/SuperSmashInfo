@@ -157,7 +157,9 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 
 - **RF-USU-03 — Editar perfil (avatar y foto).**
   Permite elegir un avatar 8-bit (18 opciones) o subir una foto (jpeg/jpg/png/gif/webp, ≤ 5 MB).
-  _Aceptación:_ `POST /api/usuarios/:id/foto` guarda el archivo y actualiza `fotoUrl`; se elimina la foto anterior.
+  La foto se guarda en la base de datos y se sirve por `GET /api/usuarios/:id/foto`, de modo que
+  sobrevive a los redespliegues (el disco del servidor es efímero).
+  _Aceptación:_ `POST /api/usuarios/:id/foto` guarda la imagen y actualiza `fotoUrl`; la anterior se descarta.
 
 - **RF-USU-04 — Eliminar jugador.**
   El borrado es **lógico** (`activo: false`): el jugador desaparece de las listas y se libera su foto, pero
@@ -173,7 +175,8 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   _Aceptación:_ `GET /api/usuarios/:id/historial` ordenado por `semana` desc.
 
 - **RF-USU-07 — Eliminar foto de perfil.**
-  _Aceptación:_ `DELETE /api/usuarios/:id/foto` borra archivo y pone `fotoUrl = null`.
+  _Aceptación:_ `DELETE /api/usuarios/:id/foto` borra el binario (y el archivo antiguo si existía) y
+  deja `fotoUrl = null`.
 
 ### 3.2 Conteo semanal (RF-CON)
 
@@ -501,7 +504,7 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 | Contraseña embebida accesible (H-01) | Alta | Alta | ~~Mover auth al backend~~ (resuelto 2026-12-01). |
 | Filtro de semanas roto (H-04) | Alta | Media | ~~Guardar `semana` como fecha o normalizar comparación~~ (resuelto 2026-12-02). |
 | Saldos negativos por apuestas | Media | Media | ~~Validar saldo antes de resolver~~ (resuelto 2026-12-02). |
-| Pérdida de fotos en redespliegue | Alta | Media | Usar almacenamiento externo (S3/Cloudinary). |
+| Pérdida de fotos en redespliegue | Alta | Media | ~~Usar almacenamiento externo (S3/Cloudinary)~~ (resuelto 2026-12-02: binario en MongoDB). |
 | Condiciones de carrera en puntos | Media | Media | `$inc` + validación atómica en apuestas (2026-12-02); queda `conteoSemanal`/`banco`. |
 
 *(Detalle completo en `04 — Ingeniería Inversa`.)*

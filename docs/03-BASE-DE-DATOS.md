@@ -29,6 +29,7 @@ erDiagram
         number deuda "default 0"
         string avatar "default 'mario'"
         string fotoUrl "default null"
+        binary fotoData "select:false (bytes)"
         boolean activo "default true (borrado lógico)"
         date createdAt
         date updatedAt
@@ -148,7 +149,9 @@ erDiagram
 | `chescos` | Number | — | `0` | **Neutral** (no afecta total). |
 | `deuda` | Number | — | `0` | Puede crecer con gastos; se reduce con abonos. |
 | `avatar` | String | — | `'mario'` | Sin `enum` en backend; el frontend restringe a 18 avatares. |
-| `fotoUrl` | String | — | `null` | Ruta relativa `/uploads/avatars/...`. |
+| `fotoUrl` | String | — | `null` | Ruta relativa (`/api/usuarios/:id/foto?v=...`; formato antiguo `/uploads/avatars/...`). |
+| `fotoData` | Buffer | — | — | **`select: false`**. Bytes de la foto; no se envía en los listados. |
+| `fotoMime` | String | — | — | **`select: false`**. `Content-Type` de la foto (`image/png`, …). |
 | `activo` | Boolean | — | `true` | Borrado lógico. `false` = eliminado: no se lista, pero su historial y apuestas resueltas siguen apuntando a él. |
 | `createdAt` | Date | auto | — | `timestamps: true` |
 | `updatedAt` | Date | auto | — | `timestamps: true` |
@@ -292,6 +295,8 @@ db.createCollection("usuarios", {
         deuda:        { bsonType: "number" },
         avatar:       { bsonType: "string" },
         fotoUrl:      { bsonType: ["string", "null"] },
+        fotoData:     { bsonType: "binData" },
+        fotoMime:     { bsonType: "string" },
         activo:       { bsonType: "bool" },
         createdAt:    { bsonType: "date" },
         updatedAt:    { bsonType: "date" }

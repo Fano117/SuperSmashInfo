@@ -7,6 +7,50 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-02 — B-06: fotos de perfil persistentes en MongoDB (H-16)
+
+**Tipo:** correctitud / datos
+**Motivo:** las fotos se guardaban en `uploads/avatars` del contenedor de Render, cuyo disco es
+**efímero**: cada redespliegue borraba todas las fotos y los avatares quedaban rotos. Además, el
+endpoint estático no controlaba el tipo servido ni la caché.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `backend/src/models/Usuario.js` | Nuevos `fotoData` (Buffer) y `fotoMime` (String) con `select: false`: no se envían en los listados. |
+| `backend/src/routes/usuarios.js` | Multer usa `memoryStorage` (sin escribir en disco); la foto se guarda en el documento. Nuevo `GET /:id/foto` que sirve los bytes con su `Content-Type` y caché larga (la URL lleva `?v=`). Compatibilidad: las fotos antiguas `/uploads/...` se siguen sirviendo desde disco. `DELETE` limpia el binario y el archivo antiguo. `DELETE /usuarios/:id` también borra la foto. |
+| `mobile/services/api.ts` | `getFotoUrl` reconoce las rutas `/api/...` además de `/uploads/...`. |
+| `mobile/components/Avatar8Bit.tsx` | Si la imagen falla (foto perdida), cae al avatar 8-bit en lugar de mostrar un hueco. |
+
+### Comportamiento
+
+- La foto sobrevive a reinicios y redespliegues; se sirve desde la API (misma base de datos).
+- Los listados (`/usuarios`) no cargan el binario: el tamaño de la respuesta no cambia.
+- Al reemplazar o eliminar la foto se libera el espacio del binario anterior.
+- Las fotos subidas antes del cambio siguen funcionando mientras el archivo exista en disco.
+
+### Verificación realizada
+
+```text
+node --check (usuarios.js, models/Usuario.js) → OK
+cd mobile && npx tsc --noEmit               → OK
+cd mobile && npm run lint                   → 0 errores/warnings
+
+Integración real (backend local + MongoDB, usuario temporal y limpieza al final):
+  subir PNG 1×1 (multipart en memoria)                    → 200, fotoUrl=/api/usuarios/:id/foto?v=...
+  GET /usuarios                                           → no expone fotoData/fotoMime
+  Usuario.findById (sin select)                           → fotoData oculto
+  Usuario.findById.select('+fotoData +fotoMime')          → binario y mime guardados
+  GET de fotoUrl                                          → 200, image/png, bytes idénticos
+  foto antigua /uploads/... en disco                      → 200 (compatibilidad)
+  DELETE foto                                             → 200; GET posterior → 404
+  subir + DELETE usuario                                  → la foto queda inaccesible (404)
+  limpieza                                                → usuario, apuestas, registros y archivo temporal eliminados
+```
+
+---
+
 ## 2026-12-02 — B-05: borrado lógico de jugadores (H-15)
 
 **Tipo:** integridad / datos

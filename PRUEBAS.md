@@ -6,7 +6,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 **Última actualización:** 2026-12-02
 **Commit de referencia:** rama `main` (ver `git log`)
 **Entorno de verificación:** Windows, Node.js + npm, Expo SDK 54, sin emulador ni dispositivo.
-**Total:** 71 pruebas manuales (PR-01…PR-71) + 11 verificaciones automáticas (A-01…A-11).
+**Total:** 74 pruebas manuales (PR-01…PR-74) + 12 verificaciones automáticas (A-01…A-12).
 
 ---
 
@@ -35,6 +35,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | A-09 | **Ruleta de la pantalla de carga** | Build web apuntando a una API inexistente + captura en navegador | ✅ 4 jugadores, eliminación por giro, campeón y reinicio; sin errores propios en consola |
 | A-10 | **Integridad de apuestas** | Backend local + MongoDB real con 5 usuarios temporales y limpieza posterior | ✅ 4 × 0.5 dojos → +1.5/−0.5; doble resolución → 409 sin duplicar; mimidos → perdedor +1.5; sin saldo → 400; cancelar → 200; suma de puntos conservada |
 | A-11 | **Borrado lógico de jugadores** | Backend local + MongoDB real con usuarios temporales y limpieza posterior | ✅ Deuda/apuesta pendiente → 409; eliminar → desaparece de usuarios/tabla/banco; historial conserva el nombre; conteo de eliminado → 400 sin escrituras parciales; mismo nombre reactiva con puntos a cero |
+| A-12 | **Fotos persistentes** | Backend local + MongoDB real: subir/devolver/eliminar PNG y compatibilidad con foto en disco | ✅ Bytes y `Content-Type` idénticos; el listado no expone el binario; eliminar foto/usuario → 404; las fotos antiguas en `/uploads` se siguen sirviendo |
 
 > **Limitación:** no hay tests unitarios ni de integración en el repo (backlog B-21/B-22).
 > Las verificaciones anteriores cubren compilación y tipos, **no comportamiento en ejecución**.
@@ -139,6 +140,9 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | PR-69 | **Borrado lógico** | Eliminar un jugador sin deuda ni apuestas pendientes → abrir historial | Desaparece de usuarios/tabla/banco, pero su historial y apuestas resueltas siguen mostrando su nombre | ⬜ |
 | PR-70 | **Guardas al eliminar** | Intentar eliminar con deuda o con apuesta pendiente | Alerta con el motivo (409) y el jugador sigue en la lista | ⬜ |
 | PR-71 | **Reactivar nombre** | Crear un jugador con el nombre de uno eliminado | Se reactiva el mismo jugador con puntos y deuda a cero | ⬜ |
+| PR-72 | **Foto persiste** | Subir una foto → reiniciar el backend (o redesplegar) → reabrir la app | La foto sigue visible (se sirve desde la base de datos) | ⬜ |
+| PR-73 | **Reemplazar foto** | Subir una segunda foto al mismo jugador | Se muestra la nueva sin caché vieja (URL con `?v=`) | ⬜ |
+| PR-74 | **Foto perdida** | Forzar una `fotoUrl` que no exista | El avatar 8-bit aparece en lugar de un hueco | ⬜ |
 
 ### 2.8 Tabla global y exportación (prioridad media)
 
@@ -196,7 +200,7 @@ en [`docs/02-REQUISITOS.md`](./docs/02-REQUISITOS.md).
 | B-03 | ~~Corregir el filtro de "últimas dos semanas" (H-04)~~ ✅ **Hecho 2026-12-02** | 🔴 P0 |
 | B-04 | ~~Validar saldo en apuestas (H-07)~~ ✅ **Hecho 2026-12-02** | 🔴 P0 |
 | B-05 | ~~Cascada/soft-delete al eliminar usuario (H-15)~~ ✅ **Hecho 2026-12-02** | 🔴 P0 |
-| B-06 | Persistir fotos fuera del disco efímero (H-16) | 🔴 P0 |
+| B-06 | ~~Persistir fotos fuera del disco efímero (H-16)~~ ✅ **Hecho 2026-12-02** | 🔴 P0 |
 | B-08 | Operaciones atómicas con `$inc`/transacciones (H-06) — apuestas hechas, faltan conteo/banco | 🟠 P1 |
 | B-09 | Unificar el cálculo de `total` (H-12) | 🟠 P1 |
 | B-10 | Validación de entrada con `express-validator` (H-09) | 🟠 P1 |

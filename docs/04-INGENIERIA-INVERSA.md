@@ -285,7 +285,7 @@ Otros estados viven por pantalla (p. ej. `puntosUsuarios`, `historialSemanas`, `
 | **H-13** | `tabla-global/exportar` repite la misma columna (`ACTUAL` = `TOTAL`). | `tablaGlobal.js` líneas 74-83. | Reporte engañoso. |
 | **H-14** | `Banco` singleton sin `_id` fijo. | `banco.js` usa `findOne()`. | Riesgo de múltiples documentos. |
 | **H-15** | ~~Borrado de usuario sin cascada.~~ | **Resuelto 2026-12-02:** borrado lógico (`activo: false`) en `usuarios.js`; los listados excluyen eliminados y el historial conserva la referencia (ver `06-CAMBIOS.md`). | Ya no quedan registros huérfanos: el jugador desaparece de las listas sin romper apuestas ni historial. |
-| **H-16** | Fotos en disco efímero (Render). | `usuarios.js` + `/uploads`. | Se pierden al redesplegar. |
+| **H-16** | ~~Fotos en disco efímero (Render).~~ | **Resuelto 2026-12-02:** la foto se guarda en MongoDB (`fotoData`/`fotoMime`, `select: false`) y se sirve en `GET /api/usuarios/:id/foto`; el disco solo se usa para fotos antiguas (ver `06-CAMBIOS.md`). | Las fotos sobreviven a los redespliegues. |
 | **H-17** | `registrosemanals`, `apuestas`, `transaccions` sin índices relevantes. | Modelos. | Degradación con volumen. |
 | **H-18** | No hay tests. | No existen archivos de test. | Sin red de seguridad. |
 | **H-19** | `Avatar8Bit` mantiene 18 avatares y `types` los lista; backend no valida. | `Usuario.avatar` sin `enum`. | Datos inválidos posibles vía API. |

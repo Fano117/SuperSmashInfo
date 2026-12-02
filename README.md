@@ -87,6 +87,9 @@ Opciones:
 - `POST /api/usuarios` - Crear usuario (reactiva si el nombre estaba eliminado)
 - `PUT /api/usuarios/:id/puntos` - Actualizar puntos
 - `DELETE /api/usuarios/:id` - Eliminar usuario (borrado lógico)
+- `POST /api/usuarios/:id/foto` - Subir foto (se guarda en MongoDB)
+- `GET /api/usuarios/:id/foto` - Servir foto
+- `DELETE /api/usuarios/:id/foto` - Eliminar foto
 
 ### Conteo Semanal
 - `GET /api/conteo-semanal` - Obtener registros

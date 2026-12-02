@@ -144,14 +144,23 @@ semanales, apuestas y highscores siguen resolviendo su nombre). El jugador deja 
 **200** → `RegistroSemanal[]`.
 
 ### `POST /api/usuarios/:id/foto`  *(multipart/form-data)*
-**Campo:** `foto` (archivo imagen `jpeg|jpg|png|gif|webp`, ≤ 5 MB).
+**Campo:** `foto` (archivo imagen `jpeg|jpg|png|gif|webp`, ≤ 5 MB). Se procesa en memoria y se
+guarda en MongoDB (`fotoData`/`fotoMime`, ocultos en los listados), así sobrevive a los redespliegues
+del disco efímero. `fotoUrl` pasa a apuntar al endpoint público con una versión para evitar caché.
 **200**
 ```json
-{ "message": "Foto subida correctamente", "fotoUrl": "/uploads/avatars/xx-123.jpg", "usuario": { ... } }
+{ "message": "Foto subida correctamente", "fotoUrl": "/api/usuarios/65f.../foto?v=1700000000000", "usuario": { ... } }
 ```
-**400** → sin archivo / tipo inválido. **404** → usuario no encontrado.
+**400** → sin archivo / tipo inválido / id inválido. **401** → sin token. **404** → usuario no encontrado.
+
+### `GET /api/usuarios/:id/foto`
+Devuelve la imagen con su `Content-Type` y caché larga (la URL incluye `?v=`).
+**200** → bytes de la imagen. **404** → el jugador no tiene foto.
+Las fotos antiguas guardadas en disco (`/uploads/avatars/...`) se siguen sirviendo mientras el
+archivo exista.
 
 ### `DELETE /api/usuarios/:id/foto`
+Borra el binario de la base de datos y cualquier archivo antiguo en disco.
 **200** → `{ "message": "Foto eliminada", "usuario": { ... } }`. **404** → no encontrado.
 
 ---
