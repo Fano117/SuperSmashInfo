@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Image } from 'react-native';
 import { AvatarId } from '@/types';
 import { getFotoUrl } from '@/services/api';
@@ -315,9 +315,16 @@ export default function Avatar8Bit({ avatarId, size = 'medium', fotoUrl }: Avata
   const pixels = avatarPixelArt[avatarId];
   const charColors = colorMap[avatarId] || {};
 
-  // Si hay foto personalizada, mostrarla
+  // Si hay foto personalizada, mostrarla. Si falla (p. ej. archivo perdido en un
+  // redespliegue antiguo), se cae al avatar 8-bit en lugar de dejar un hueco.
   const fullFotoUrl = getFotoUrl(fotoUrl);
-  if (fullFotoUrl) {
+  const [fotoFallida, setFotoFallida] = useState(false);
+
+  useEffect(() => {
+    setFotoFallida(false);
+  }, [fullFotoUrl]);
+
+  if (fullFotoUrl && !fotoFallida) {
     return (
       <View style={[styles.container, {
         width: config.container,
@@ -327,6 +334,7 @@ export default function Avatar8Bit({ avatarId, size = 'medium', fotoUrl }: Avata
       }]}>
         <Image
           source={{ uri: fullFotoUrl }}
+          onError={() => setFotoFallida(true)}
           style={[styles.photo, { width: config.container - 4, height: config.container - 4 }]}
         />
       </View>

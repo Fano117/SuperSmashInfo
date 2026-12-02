@@ -265,9 +265,9 @@ export const getFotoUrl = (fotoPath: string | null | undefined): string | null =
   if (fotoPath.startsWith('http')) return fotoPath;
   // Si es una ruta local (file://), ignorarla (foto antigua no migrada)
   if (fotoPath.startsWith('file://')) return null;
-  // Si es una ruta relativa del servidor, construir URL completa
-  if (fotoPath.startsWith('/uploads')) {
-    const baseUrl = API_URL.replace('/api', '');
+  // Rutas del servidor: `/uploads/...` (formato antiguo) o `/api/...` (foto desde la base de datos)
+  if (fotoPath.startsWith('/uploads') || fotoPath.startsWith('/api/')) {
+    const baseUrl = API_URL.replace(/\/api\/?$/, '');
     return `${baseUrl}${fotoPath}`;
   }
   // Cualquier otro caso, ignorar
