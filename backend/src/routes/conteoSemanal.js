@@ -22,6 +22,19 @@ const buscarJugadorActivo = async (usuarioId) => {
   return Usuario.findOne({ _id: usuarioId, activo: { $ne: false } }).select('nombre');
 };
 
+/**
+ * Registro de **conteo normal** con dojos del jugador en esa semana (RN-02).
+ * Los registros de apuesta (`origen: 'apuesta'`) no cuentan; los antiguos sin
+ * `origen` sí se consideran conteo.
+ */
+const buscarDojosDeLaSemana = (usuarioId, semana) =>
+  RegistroSemanal.findOne({
+    usuario: usuarioId,
+    semana,
+    dojos: { $gt: 0 },
+    $or: [{ origen: 'conteo' }, { origen: { $exists: false } }],
+  }).select('_id');
+
 // GET /api/conteo-semanal - Obtener todos los registros
 router.get('/', async (req, res) => {
   try {
@@ -66,6 +79,16 @@ router.post('/', requireAuth, async (req, res) => {
     const { valores, error } = leerPuntos({ dojos, pendejos, mimidos, castitontos, chescos });
     if (error) {
       return res.status(400).json({ message: error });
+    }
+
+    // Un solo conteo por semana y jugador (RN-02).
+    if ((valores.dojos || 0) > 0) {
+      const existente = await buscarDojosDeLaSemana(usuarioId, semanaNormalizada);
+      if (existente) {
+        return res.status(409).json({
+          message: `${jugador.nombre} ya tiene dojos en la semana ${semanaNormalizada}. Solo se permite un conteo por semana; edita el registro existente.`
+        });
+      }
     }
 
     // Crear registro semanal
@@ -126,6 +149,17 @@ router.post('/batch', requireAuth, async (req, res) => {
       if (lectura.error) {
         return res.status(400).json({ message: `${jugador.nombre}: ${lectura.error}` });
       }
+
+      // Un solo conteo por semana y jugador (RN-02).
+      if ((lectura.valores.dojos || 0) > 0) {
+        const existente = await buscarDojosDeLaSemana(reg.usuarioId, semanaNormalizada);
+        if (existente) {
+          return res.status(409).json({
+            message: `${jugador.nombre} ya tiene dojos en la semana ${semanaNormalizada}. Solo se permite un conteo por semana; edita el registro existente.`
+          });
+        }
+      }
+
       lecturas.push(lectura.valores);
     }
 

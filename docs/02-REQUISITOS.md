@@ -21,10 +21,10 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RF-USU-06 | Historial de jugador (10) | Media | ✅ |
 | RF-USU-07 | Eliminar foto | Baja | ✅ |
 | RF-CON-01 | Capturar puntos por jugador | Alta | ✅ |
-| RF-CON-02 | Semana automática | Alta | ✅ |
+| RF-CON-02 | Semana automática (lunes a domingo) | Alta | ✅ 2026-12-04 (por fecha, desde el primer lunes de enero) |
 | RF-CON-03 | Guardar conteo por lote | Alta | ✅ |
 | RF-CON-04 | Autorización al guardar | Alta | ✅ (validada en servidor) |
-| RF-CON-05 | Un dojo por semana | Alta | ✅ (cliente) 2026-12-02 — falta validación en servidor (H-20) |
+| RF-CON-05 | Un conteo por semana | Alta | ✅ 2026-12-04 — bloqueo en cliente + `409` en servidor |
 | RF-CON-06 | Historial 2 semanas | Media | ✅ 2026-12-02 (H-04 resuelto) |
 | RF-CON-07 | Historial completo | Media | ✅ |
 | RF-CON-08 | Editar registro con auditoría | Alta | ✅ |
@@ -88,8 +88,8 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | ID | Regla |
 |----|-------|
 | RN-01 | `total = dojos − pendejos − mimidos − castitontos`; `chescos` neutral. |
-| RN-02 | Un jugador no puede registrar `dojos > 0` dos veces en la misma semana. La semana es una regla propia del Dojo: `AAAA-Snn` con la semana 1 = 1–7 de enero (no ISO-8601), calculada igual en backend (`semanaService.js`) y cliente (`conteo.tsx`); el año termina en `S52` o `S53`. |
-| RN-03 | Semana en formato `AAAA-Snn`. |
+| RN-02 | Un jugador no puede registrar `dojos > 0` dos veces en la misma semana. La semana va de **lunes a domingo y se cuenta desde el primer lunes de enero** (semana 1 = primer lunes → su domingo; los días previos pertenecen a la última semana del año anterior), calculada por la fecha en backend (`semanaService.js`) y cliente (`mobile/utils/semana.ts`). Se valida en cliente y servidor (`409`). |
+| RN-03 | Semana en formato `AAAA-Snn` (lunes a domingo desde el primer lunes de enero). |
 | RN-04 | Apuesta (2, 3, 4 o más jugadores): todos apuestan `cantidad`; el elegido recibe `cantidad × (n − 1)` y cada uno de los demás pierde `cantidad` del mismo punto (ej. 4 × 0.5 → +1.5 y 3 × −0.5). Con `dojos` el elegido es el ganador; con `pendejos`, `mimidos`, `castitontos` o `chescos`, el perdedor. Solo con puntos existentes (nadie queda en negativo), sin duplicados y con suma de movimientos igual a 0. |
 | RN-05 | Pago de deuda: `banco += monto`, `deuda = max(0, deuda − monto)`. |
 | RN-06 | Gasto: `banco -= monto` (si hay saldo), `deuda += monto`; se divide entre seleccionados. |
@@ -144,7 +144,7 @@ Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
 | B-10 | **Validación de entrada** con `express-validator` (dependencia ya instalada pero sin uso). | Payloads inválidos → 422 con detalle. | `backend/src/routes/*` |
 | B-11 | **Manejo centralizado de errores coherente.** Hoy las rutas capturan y responden; el `errorHandler` global casi no se usa. | Errores homogéneos `{ success, message }`. | `errorHandler.js`, rutas |
 | B-12 | **Validar `avatar` contra catálogo** en backend. | Avatar inválido → 400. | `models/Usuario.js` |
-| B-13 | ~~**Semana ISO correcta**~~ **Hecho (2026-12-02):** se documenta y fija la regla propia (`AAAA-Snn`, semana 1 = 1–7 de enero), idéntica en backend y cliente y calculada con días UTC para que el DST no la desplace. No se migra a ISO-8601 para no romper las etiquetas históricas. | Semana definida y consistente en ambos lados. | `backend/src/services/semanaService.js`, `mobile/app/(tabs)/conteo.tsx` |
+| B-13 | ~~**Semana correcta**~~ **Hecho (2026-12-04):** la semana pasa a **lunes a domingo contada desde el primer lunes de enero**, calculada por la fecha en `semanaService.js` y `mobile/utils/semana.ts`. Sustituye la regla de bloques de 7 días desde el 1 de enero, que hacía coincidir dos sesiones seguidas en la misma etiqueta. Las etiquetas históricas no se migran. | Dos sesiones semanales consecutivas siempre caen en semanas distintas. | `backend/src/services/semanaService.js`, `mobile/utils/semana.ts` |
 
 ### 3.3 P2 — Mejoras funcionales
 

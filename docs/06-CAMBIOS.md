@@ -7,6 +7,95 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-04 — Conteo: semana de lunes a domingo y "un conteo por semana" real
+
+**Tipo:** corrección / regla de negocio
+**Motivo:** el smash se hace casi siempre el jueves, pero a veces cae martes o miércoles. La etiqueta
+de semana se calculaba en bloques de 7 días desde el 1 de enero, así que un jueves y el miércoles
+siguiente podían compartir la misma etiqueta y la segunda lista **se rechazaba**. La regla debe seguir
+siendo **una por semana**, con semanas de **lunes a domingo contadas desde el primer lunes de enero**,
+detectadas por la fecha.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `backend/src/services/semanaService.js` | `etiquetaSemana` pasa a **lunes a domingo desde el primer lunes de enero** (semana 1 = primer lunes → su domingo; los días previos pertenecen a la última semana del año anterior). Nuevo helper `primerLunesDelAnio`. `ultimasDosSemanas` sigue restando 7 días. |
+| `mobile/utils/semana.ts` | **Nuevo.** Misma regla en el cliente: `etiquetaSemana`, `rangoSemana` y `textoRangoSemana` (p. ej. `30 nov – 6 dic`). |
+| `mobile/app/(tabs)/conteo.tsx` | Usa `etiquetaSemana()` en lugar de la fórmula local. Se restaura el **bloqueo**: si algún jugador del lote ya tiene `dojos > 0` en la semana, muestra `Conteo de esta semana ya registrado` (con rango de fechas) y no abre el modal de contraseña. Guarda contra doble envío (`if (guardando) return`). |
+| `backend/src/routes/conteoSemanal.js` | `POST /` y `POST /batch` responden **409** si el jugador ya tiene dojos de **conteo** (`origen: 'conteo'` o sin `origen`) en esa semana; el lote valida todo antes de escribir. Helper `buscarDojosDeLaSemana`. |
+| `mobile/app/(tabs)/_layout.tsx` | `tabBarButton` con cast en el borde: Expo Router 58 trae su propia copia de los tipos de react-navigation (`pressColor`/`hoverEffect.color` como `ColorValue`). Sin cambio de comportamiento. |
+| `mobile/components/ui/icon-symbol.tsx` | `MAPPING` pasa a `as const satisfies ...`: en SDK 58 `SymbolViewProps['name']` es una unión y ya no sirve como clave de `Record`. |
+| `AGENTS.md`, `.opencode/agents/arquitecto-supersmash.md` | Regla de negocio actualizada: semana de lunes a domingo y un conteo por semana. |
+
+### Impacto
+
+- Dos sesiones seguidas (p. ej. jueves 3 y miércoles 9 de diciembre) caen en semanas distintas
+  (`2026-S48` y `2026-S49`) y **ambas se registran**.
+- Un segundo envío dentro de la misma semana se rechaza en cliente y servidor; para corregir hay que
+  editar el registro existente (`PUT /api/conteo-semanal/:id`).
+- Las etiquetas históricas **no se migran**: un registro antiguo conserva su `AAAA-Snn` (regla
+  anterior), así que durante unas semanas el agrupado del historial puede quedar desplazado hasta una
+  semana. Los puntos no cambian.
+- Los movimientos de apuestas no cuentan para el bloqueo (`origen: 'apuesta'`).
+
+### Verificación
+
+```text
+node --check backend/src/services/semanaService.js backend/src/routes/conteoSemanal.js → OK
+node (10 fechas límite) → 2026-01-01→2025-S52 · 2026-01-05→2026-S1 · 2026-01-11→2026-S1 · 2026-01-12→2026-S2
+                          2026-12-03→2026-S48 · 2026-12-09→2026-S49 · 2026-12-31→2026-S52 · 2027-01-01→2026-S52
+                          2027-01-04→2027-S1 · 2025-12-29→2025-S52   (todas OK)
+comparación cliente vs servidor (1.827 días, 1 ene 2024 – 31 dic 2028) → 0 diferencias
+npx tsc --noEmit → exit 0
+npx eslint app/(tabs)/conteo.tsx utils/semana.ts → exit 0
+```
+
+> **Pendiente (PR-04, PR-80, PR-81):** no se probó en dispositivo ni contra la base real; el APK en
+> cola (`ad1d1682`) se subió **antes** de este cambio, así que no lo incluye.
+
+---
+
+## 2026-12-04 — Build de APK en EAS: configuración válida y chequeos previos
+
+**Tipo:** tooling / corrección de configuración
+**Motivo:** la primera build en la nube falló (`npm ci` con `package-lock.json` desincronizado tras el
+salto a SDK 58). Al revisar se encontraron más causas de fallo: el `eas.json` estaba fuera de esquema
+(con `projectId` y `gradle.version` en la raíz, y `keystore` dentro del perfil) y `app.json` declaraba
+campos que SDK 58 ya no admite. Además los iconos con extensión `.png` eran en realidad JPG.
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `mobile/eas.json` | **Nuevo** (se eliminó el de la raíz, que no era un directorio de proyecto Expo). Perfiles: `development` (dev client, APK), `preview` (**APK instalable, distribución interna**) y `production` (AAB). `cli.appVersionSource: remote`. |
+| `mobile/app.json` | Se quitaron `newArchEnabled` (en RN 0.88 la nueva arquitectura es la única) y `android.edgeToEdgeEnabled` (ya no admitido por el esquema de SDK 58); se conserva `sdkVersion: 58.0.0` y `extra.eas.projectId`. |
+| `mobile/assets/images/icon.png`, `android-icon-foreground.png`, `favicon.png`, `splash-icon.png` | Reconveridos a PNG real (su contenido era JPG, lo que rompía la validación de assets). |
+| `mobile/package.json`, `mobile/package-lock.json` | `npm install` para resincronizar el lock; scripts `verificar-deps` y `sincronizar-deps`. |
+| `mobile/scripts/verificar-deps.js`, `mobile/scripts/sincronizar-deps.js` | **Nuevos.** Chequeo previo (lock sincronizado, SDK coherente, scripts críticos) y resincronización con `npm install`. |
+
+### Impacto
+
+- El APK de uso personal se genera con el perfil `preview` (no requiere `expo-dev-client` ni Metro
+  corriendo, y embebe `extra.apiUrl` = API de producción).
+- El perfil `development` queda disponible pero **no** sirve como APK autónomo.
+- Cualquier build futura debe pasar `npm run verificar-deps` antes de lanzarse.
+
+### Verificación
+
+```text
+npm install            → up to date, 865 paquetes
+npm ci --include=dev   → OK (864 paquetes), sin error de lock
+npx expo-doctor        → 19/20 (único fallo: aviso "expo-av unmaintained", no bloquea el build)
+npx expo export --platform android → Android Bundled en 32s, 1845 módulos, 29 assets (OK)
+eas project:info       → @stefano117/SuperSmashInfo (17506f52-7a7b-4ffd-9df8-594287eab8a0)
+```
+
+> **Pendiente (PR-79):** la build real en los servidores de EAS todavía no se ejecutó; la verificación
+> anterior solo cubre configuración, dependencias y empaquetado del bundle.
+
+---
+
 ## 2026-12-02 — Ruletas: la de Minijuegos elimina al ganador y la de carga avanza sola
 
 **Tipo:** UX/UI / corrección

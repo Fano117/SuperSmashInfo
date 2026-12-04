@@ -118,16 +118,18 @@ Arquitectura **cliente–servidor** en dos capas:
 - El **banco es un documento singleton** (`findOne`), no una colección de cuentas.
 - Los puntos admiten **decimales** (incrementos de 0.5). Las apuestas **no** dejan saldos negativos:
   solo se apuesta con los puntos que ya tiene cada jugador.
-- La **semana** es un `String` (`AAAA-Snn`), no una fecha real: regla propia donde la semana 1 son
-  los días 1–7 de enero y el año termina en `S52`/`S53`. Backend (`semanaService.js`) y cliente
-  (`conteo.tsx`) usan la misma fórmula en días UTC. No se migra a ISO-8601 para no romper las
-  etiquetas históricas (H-10 documentado; H-04 resuelto).
+- La **semana** es un `String` (`AAAA-Snn`) con **semanas de lunes a domingo contadas desde el primer
+  lunes de enero**: la semana 1 va del primer lunes del año a su domingo; los días anteriores a ese
+  lunes pertenecen a la última semana del año anterior (`2026-01-01` → `2025-S52`). Se calcula por la
+  fecha en backend (`semanaService.js`) y cliente (`mobile/utils/semana.ts`) con días UTC, así que dos
+  sesiones seguidas (jueves y el miércoles siguiente) caen siempre en semanas distintas. Las etiquetas
+  históricas anteriores al 2026-12-04 conservan su valor (H-10).
 - Las fotos de perfil se guardan en **MongoDB** y se sirven por API (el disco de Render es efímero).
 
 ### 2.6 Suposiciones y dependencias
 - El grupo es pequeño (semilla: 4 jugadores; UI soporta N).
 - Un único banco global y un único grupo.
-- La semana sigue la **regla propia del Dojo** (`AAAA-Snn`, semana 1 = 1–7 de enero), no ISO-8601;
+- La semana usa **lunes a domingo contados desde el primer lunes de enero** (`AAAA-Snn`), no ISO-8601;
   se calcula igual en backend y cliente con días de calendario UTC.
 - El endpoint de "últimas dos semanas" usa las etiquetas `AAAA-Snn` (H-04 resuelto).
 
@@ -205,9 +207,12 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   token de sesión que autoriza la petición.
   _Aceptación:_ sin contraseña correcta no se obtiene token y la petición responde `401`.
 
-- **RF-CON-05 — Regla "un dojo por semana".**
-  Impide registrar `dojos > 0` para un jugador si ya tiene dojos esa misma semana.
-  _Aceptación:_ si existe un registro de la semana con `dojos > 0`, se bloquea con alerta.
+- **RF-CON-05 — Un conteo por semana.**
+  No se registra `dojos > 0` dos veces para el mismo jugador en la misma semana (lunes a domingo,
+  contada desde el primer lunes de enero). La semana se detecta por la fecha, así que el smash puede
+  caer martes, miércoles o jueves sin bloquear la sesión siguiente.
+  _Aceptación:_ el segundo intento se rechaza con un mensaje que invita a editar el registro
+  existente (cliente) y el servidor responde `409`.
 
 - **RF-CON-06 — Historial reciente (2 semanas).**
   Muestra los registros de las últimas dos semanas agrupados por semana.
@@ -439,10 +444,13 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 
 - **RN-01 — Cálculo del total:** `total = dojos − pendejos − mimidos − castitontos`. `chescos` **no**
   afecta el total. (Fuente de verdad: virtual de `Usuario` y recálculo en `tabla.tsx`.)
-- **RN-02 — Un dojo por semana:** un jugador no puede registrar `dojos > 0` dos veces en la misma semana.
-- **RN-03 — Semana:** identificador `AAAA-Snn` calculado en cliente.
+- **RN-02 — Un conteo por semana:** un jugador no puede registrar `dojos > 0` dos veces en la misma
+  semana (lunes a domingo, contada desde el primer lunes de enero). La semana se detecta **por la
+  fecha**, no contando 7 días exactos entre sesiones.
+- **RN-03 — Semana:** identificador `AAAA-Snn` con semanas de lunes a domingo desde el primer lunes de
+  enero, calculado por la fecha en cliente (`utils/semana.ts`) y servidor (`semanaService.js`).
 - **RN-04 — Apuestas:** el ganador recibe `cantidad × nºPerdedores`; cada perdedor pierde `cantidad`.
-  No se valida saldo suficiente (puede quedar negativo).
+  Se valida saldo suficiente: nadie queda en negativo.
 - **RN-05 — Pago de deuda:** reduce la deuda del jugador y aumenta el banco.
 - **RN-06 — Gasto:** reduce el banco (si hay saldo) y aumenta la deuda del jugador; con varios
   jugadores el monto se divide a partes iguales.
@@ -461,11 +469,11 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 1. El organizador abre **Conteo**.
 2. Ajusta puntos por jugador y categoría.
 3. Pulsa **Guardar** → se solicita contraseña.
-4. El sistema valida el "dojo por semana".
+4. El sistema rechaza el envío si algún jugador ya tiene dojos en la semana actual.
 5. El sistema envía el lote y actualiza totales; limpia el cache local.
 6. Se muestran los registros guardados.
 
-**Alternos:** contraseña incorrecta (no envía); dojo duplicado (alerta y aborta); sin puntos (alerta).
+**Alternos:** contraseña incorrecta (no envía); conteo de la semana ya registrado (alerta y aborta: hay que editar el registro); sin puntos (alerta).
 
 ### CU-02 — Editar un registro histórico
 1. Abre historial completo, expande una semana y elige un registro.

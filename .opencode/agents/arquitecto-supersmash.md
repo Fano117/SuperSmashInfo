@@ -100,7 +100,9 @@ Luego inspecciona solo los archivos que el cambio toca. Si la documentación con
 - **Total** = `dojos − pendejos − mimidos − castitontos`. `chescos` es **neutral**. Vive en el virtual
   `Usuario.total` y se recalcula en `tabla.tsx` (deuda a unificar — ver H-12/B-09).
 - **Semana** = `AAAA-Snn` calculada en el cliente (aprox., H-10). `RegistroSemanal.semana` es `String`.
-- **Un dojo por semana**: no se registran `dojos > 0` dos veces para el mismo jugador/semana (H-20).
+- **Un conteo por semana**: no se registran `dojos > 0` dos veces para el mismo jugador en la misma
+  semana (lunes a domingo, contada desde el primer lunes de enero). La semana se detecta por la fecha,
+  no contando 7 días exactos; se valida en cliente y servidor (`409`) — H-20 resuelto.
 - **Conteo por lote**: solo se envían jugadores con algún valor ≠ 0; actualiza registro **y** totales
   del usuario.
 - **Edición histórica**: guarda `historialModificaciones` (valores anteriores/nuevos) y ajusta el

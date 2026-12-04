@@ -166,7 +166,7 @@ sin el campo se consideran activos).
 |---|---|---|---|---|
 | `_id` | ObjectId | auto | — | PK |
 | `usuario` | ObjectId → `Usuario` | ✅ | — | FK |
-| `semana` | String | ✅ | — | Formato `AAAA-Snn`. |
+| `semana` | String | ✅ | — | Formato `AAAA-Snn` con semanas de **lunes a domingo contadas desde el primer lunes de enero**. No hay índice único: la regla "un conteo por semana" se valida en la API (`409`). |
 | `origen` | String | — | `'conteo'` | `enum: ['conteo','apuesta']`. Distingue el conteo normal de los movimientos de apuestas. |
 | `apuesta` | ObjectId → `Apuesta` | ❌ | `null` | Apuesta que generó el movimiento (solo si `origen: 'apuesta'`). |
 | `detalle` | String | — | `''` | Texto legible para el historial (p. ej. `Ganó la apuesta de 0.5 dojos`, `Se libró de la apuesta de 0.5 mimidos`). |

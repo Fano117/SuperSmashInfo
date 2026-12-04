@@ -282,7 +282,7 @@ Otros estados viven por pantalla (p. ej. `puntosUsuarios`, `historialSemanas`, `
 | **H-07** | ~~Apuestas sin validar saldo → puntos pueden quedar negativos.~~ | **Resuelto 2026-12-02:** creación y resolución validan saldo; los débitos usan `$gte` y hay rollback (ver `06-CAMBIOS.md`). | Integridad del juego; una apuesta sin saldo se rechaza sin mover puntos. |
 | **H-08** | `errorHandler` global casi no se usa; cada ruta hace `try/catch` propio. | Rutas devuelven `res.status(...)` directamente. | Inconsistencia de errores. |
 | **H-09** | `express-validator` declarado pero sin uso. | `backend/package.json`. | Dependencia muerta; sin validación formal. |
-| **H-10** | ~~Semana ISO aproximada: `Math.ceil((díasDelAño+1)/7)`.~~ | **Resuelto 2026-12-02:** se define como regla propia del Dojo (semana 1 = 1–7 de enero) y se calcula con días UTC en `semanaService.js` y `conteo.tsx`, evitando desfases por DST. | Las etiquetas son deterministas y coinciden en backend y cliente. |
+| **H-10** | ~~Semana ISO aproximada: `Math.ceil((díasDelAño+1)/7)`.~~ | **Resuelto 2026-12-04:** la semana es **lunes a domingo contada desde el primer lunes de enero** (semana 1 = primer lunes → su domingo), en `semanaService.js` y `mobile/utils/semana.ts`. La regla anterior (bloques de 7 días desde el 1 de enero) hacía que un jueves y el miércoles siguiente cayeran en la misma etiqueta. | Las etiquetas son deterministas, coinciden en backend y cliente y siguen el calendario semanal. Las etiquetas históricas no se migran. |
 | **H-11** | ~~`RegistroSemanal.semana` puede recibir `new Date()` (cast a string) si no se envía.~~ | **Resuelto 2026-12-02:** `normalizarSemana()` usa la semana actual si falta y responde **400** si el formato no es `AAAA-Snn` (ver `06-CAMBIOS.md`). | Los registros nuevos siempre tienen formato consistente. |
 | **H-12** | ~~El total se calcula en backend (virtual) y **también** en cliente (`tabla.tsx`).~~ | **Resuelto 2026-12-02:** `tabla.tsx` consume `usuario.total` y solo ordena; el cálculo vive únicamente en el virtual del backend. | Ya no hay riesgo de divergencia. |
 | **H-13** | `tabla-global/exportar` repite la misma columna (`ACTUAL` = `TOTAL`). | `tablaGlobal.js` líneas 74-83. | Reporte engañoso. |
@@ -292,7 +292,7 @@ Otros estados viven por pantalla (p. ej. `puntosUsuarios`, `historialSemanas`, `
 | **H-17** | `registrosemanals`, `apuestas`, `transaccions` sin índices relevantes. | Modelos. | Degradación con volumen. |
 | **H-18** | No hay tests. | No existen archivos de test. | Sin red de seguridad. |
 | **H-19** | `Avatar8Bit` mantiene 18 avatares y `types` los lista; backend no valida. | `Usuario.avatar` sin `enum`. | Datos inválidos posibles vía API. |
-| **H-20** | Validación de "un dojo por semana" solo contra las 2 semanas cargadas. | `conteo.tsx` usa `historialSemanas`. | Se puede burlar si el registro es más antiguo o el filtro falla. |
+| **H-20** | ~~Validación de "un dojo por semana" solo contra las 2 semanas cargadas.~~ | **Resuelto 2026-12-04:** la regla "un conteo por semana" se mantiene, pero la semana va de **lunes a domingo desde el primer lunes de enero**, así que la etiqueta ya no agrupa dos sesiones seguidas. Se valida en cliente (`conteo.tsx`, con las 2 semanas cargadas) y en servidor (`conteoSemanal.js` → `409`), que es la fuente de verdad. | La segunda subida de la misma semana se rechaza con mensaje claro; la sesión de la semana siguiente pasa aunque esté a 6 días. |
 
 ### 6.3 UX / mantenibilidad
 

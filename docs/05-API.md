@@ -178,10 +178,11 @@ Cada registro incluye `origen` (`"conteo"` o `"apuesta"`), `apuesta` (id, si apl
 **200** → `RegistroSemanal[]`.
 
 ### `GET /api/conteo-semanal/ultimas-dos-semanas`
-Registros de la **semana actual y la anterior** (etiquetas `AAAA-Snn`, no ISO), orden `semana` desc.
+Registros de la **semana actual y la anterior** (etiquetas `AAAA-Snn` con semanas de lunes a domingo
+contadas desde el primer lunes de enero), orden `semana` desc.
 **200** → `RegistroSemanal[]`.
 
-> La semana se calcula igual que en la app (`conteo.tsx`) mediante
+> La semana se calcula igual que en la app (`mobile/utils/semana.ts`) mediante
 > `backend/src/services/semanaService.js`. Si la base tiene registros antiguos con `semana` en
 > formato inválido, se incluyen por `createdAt` dentro de los últimos 14 días (H-04 y H-11 resueltos).
 
@@ -189,7 +190,7 @@ Registros de la **semana actual y la anterior** (etiquetas `AAAA-Snn`, no ISO), 
 Registra un conteo y actualiza los totales del usuario.
 **Body**
 ```json
-{ "usuarioId": "65f...", "semana": "2025-S49", "dojos": 1, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 2 }
+{ "usuarioId": "65f...", "semana": "2026-S49", "dojos": 1, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 2 }
 ```
 `semana` es opcional: si falta se usa la semana actual; si viene con formato distinto de `AAAA-Snn`
 responde **400** (`La semana debe tener el formato AAAA-Snn`).
@@ -197,14 +198,18 @@ El jugador debe existir y estar **activo**; si está eliminado responde **400**
 (`Jugador no encontrado o eliminado`) y no modifica nada.
 Cada punto debe ser un número finito (`"1"` se acepta como `1`; `"abc"` responde **400**). Los totales
 del jugador se actualizan con `$inc` atómico.
-**201** → registro populado. **400** → error de validación. **401** → sin token.
+**409** si el jugador ya tiene `dojos > 0` en un registro de **conteo** de esa semana
+(`<nombre> ya tiene dojos en la semana AAAA-Snn. Solo se permite un conteo por semana; edita el
+registro existente.`). Los registros de apuesta no cuentan.
+**201** → registro populado. **400** → error de validación. **401** → sin token. **409** → conteo
+duplicado en la semana.
 
 ### `POST /api/conteo-semanal/batch`
 Registra varios conteos y actualiza cada usuario.
 **Body**
 ```json
 {
-  "semana": "2025-S49",
+  "semana": "2026-S49",
   "registros": [
     { "usuarioId": "65f...", "dojos": 1, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0 },
     { "usuarioId": "660...", "dojos": 0, "pendejos": 2, "mimidos": 0, "castitontos": 0, "chescos": 1 }
@@ -213,7 +218,8 @@ Registra varios conteos y actualiza cada usuario.
 ```
 **201** → `RegistroSemanal[]`. **400** → semana inválida (mismo formato `AAAA-Snn`), lista vacía,
 jugador inexistente/eliminado, valor no numérico o error. Todos los registros se validan **antes** de
-escribir: si uno falla, no se guarda ninguno. **401** → sin token.
+escribir: si uno falla, no se guarda ninguno. **401** → sin token. **409** → alguno de los jugadores ya
+tiene dojos de conteo en esa semana (mismo mensaje que el `POST` individual); no se escribe nada.
 
 ### `GET /api/conteo-semanal/historial`
 Historial completo agrupado por semana, orden desc. Incluye los registros de conteo normal y los

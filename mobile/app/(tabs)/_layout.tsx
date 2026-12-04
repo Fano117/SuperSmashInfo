@@ -36,7 +36,12 @@ export default function TabLayout() {
         headerStyle: styles.header,
         headerTintColor: SmashColors.textWhite,
         headerTitleStyle: styles.headerTitle,
-        tabBarButton: HapticTab,
+        // Expo Router 58 trae su propia copia de los tipos de react-navigation
+        // (`pressColor`/`hoverEffect.color` como ColorValue en vez de string).
+        // En runtime es el mismo componente, así que se ajusta el tipo en el borde.
+        tabBarButton: (props) => (
+          <HapticTab {...(props as unknown as React.ComponentProps<typeof HapticTab>)} />
+        ),
       }}
     >
       <Tabs.Screen

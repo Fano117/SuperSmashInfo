@@ -87,7 +87,9 @@ Reglas de registro:
 
 - **Total** = `dojos − pendejos − mimidos − castitontos`; `chescos` es neutral. No dupliques el
   cálculo (hoy está en el virtual `Usuario.total` y en `tabla.tsx`; unifícalo si tocas el tema).
-- **Semana** = `AAAA-Snn` (String). Un jugador no registra `dojos > 0` dos veces por semana.
+- **Semana** = `AAAA-Snn` (String), de **lunes a domingo contada desde el primer lunes de enero**. Un
+  jugador no registra `dojos > 0` dos veces por semana; la semana se detecta por la fecha, no contando
+  7 días exactos.
 - **Conteo por lote**: solo jugadores con algún valor ≠ 0; actualiza registro y totales.
 - **Edición histórica**: guarda `historialModificaciones` y ajusta el usuario por la diferencia.
 - **Apuestas**: ganador `+cantidad × nºPerdedores`; perdedores `−cantidad` (validar saldo).

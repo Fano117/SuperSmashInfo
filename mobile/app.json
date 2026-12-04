@@ -7,7 +7,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "supersmashinfo",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "sdkVersion": "58.0.0",
     "ios": {
       "supportsTablet": true
@@ -20,7 +19,6 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false
     },
     "web": {

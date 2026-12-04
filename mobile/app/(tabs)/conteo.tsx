@@ -25,6 +25,7 @@ import PasswordModal from '@/components/PasswordModal';
 import { useAuthGate } from '@/hooks/useAuthGate';
 import * as api from '@/services/api';
 import { Usuario, AvatarId, RegistroSemanal, HistorialSemana } from '@/types';
+import { etiquetaSemana, textoRangoSemana } from '@/utils/semana';
 
 // Colores tema Mario/Yoshi
 const MarioColors = {
@@ -53,15 +54,8 @@ export default function ConteoScreen() {
     };
   }>({});
   const [guardando, setGuardando] = useState(false);
-  const [semana] = useState(() => {
-    // Misma regla que backend/src/services/semanaService.js: semana 1 = 1–7 de enero,
-    // en días de calendario UTC para que el DST no desplace la etiqueta.
-    const hoy = new Date();
-    const inicioAno = Date.UTC(hoy.getFullYear(), 0, 1);
-    const diaActual = Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
-    const dias = Math.round((diaActual - inicioAno) / (24 * 60 * 60 * 1000));
-    return `${hoy.getFullYear()}-S${Math.ceil((dias + 1) / 7)}`;
-  });
+  // Semana ISO-8601 del dispositivo (misma regla que backend/src/services/semanaService.js)
+  const [semana] = useState(() => etiquetaSemana());
 
   // Estados para modales
   const [modalNuevoUsuario, setModalNuevoUsuario] = useState(false);
@@ -216,6 +210,19 @@ export default function ConteoScreen() {
     }));
   };
 
+  // ¿El jugador ya tiene dojos registrados en la semana actual?
+  // La semana es ISO-8601 (lunes a domingo) y se calcula por la fecha.
+  const yaTieneDojosEnSemana = (usuarioId: string) =>
+    historialSemanas.some((h) => {
+      const id = typeof h.usuario === 'string' ? h.usuario : h.usuario._id;
+      return (
+        id === usuarioId &&
+        h.semana === semana &&
+        (h.origen ?? 'conteo') === 'conteo' &&
+        (h.dojos ?? 0) > 0
+      );
+    });
+
   const handleGuardar = () => {
     const registros = Object.entries(puntosUsuarios)
       .filter(([_, puntos]) => {
@@ -237,11 +244,32 @@ export default function ConteoScreen() {
       return;
     }
 
+    // Solo un conteo por semana. La semana se detecta por la fecha (ISO-8601,
+    // lunes a domingo): el smash puede caer martes, miércoles o jueves y la
+    // sesión siguiente ya pertenece a otra semana aunque estén a 6 días.
+    const conDojosRepetidos = registros.filter(
+      (r) => r.dojos > 0 && yaTieneDojosEnSemana(r.usuarioId)
+    );
+
+    if (conDojosRepetidos.length > 0) {
+      const nombres = conDojosRepetidos
+        .map((r) => usuarios.find((u) => u._id === r.usuarioId)?.nombre ?? '???')
+        .join(', ');
+
+      Alert.alert(
+        'Conteo de esta semana ya registrado',
+        `${nombres} ya tiene dojos en la semana ${semana} (${textoRangoSemana()}).\n\nSolo se permite un conteo por semana. Si hay un error, edita el registro desde el historial.`
+      );
+      return;
+    }
+
     // Mostrar modal de contraseña
     setShowPasswordModal(true);
   };
 
   const handleGuardarConfirmado = async () => {
+    if (guardando) return;
+
     const registros = Object.entries(puntosUsuarios)
       .filter(([_, puntos]) => {
         return (
@@ -256,30 +284,6 @@ export default function ConteoScreen() {
         usuarioId,
         ...puntos,
       }));
-
-    // Validar que los usuarios con dojos no hayan registrado ya en esta semana
-    const usuariosConDojos = registros.filter(r => r.dojos && r.dojos > 0);
-    if (usuariosConDojos.length > 0) {
-      // Verificar si alguno ya tiene registro de dojos esta semana
-      for (const registro of usuariosConDojos) {
-        const yaRegistrado = historialSemanas.some(h => {
-          const usuarioId = typeof h.usuario === 'string' ? h.usuario : h.usuario._id;
-          return usuarioId === registro.usuarioId && 
-                 h.semana === semana && 
-                 (h.origen ?? 'conteo') === 'conteo' &&
-                 h.dojos && h.dojos > 0;
-        });
-        
-        if (yaRegistrado) {
-          const usuario = usuarios.find(u => u._id === registro.usuarioId);
-          Alert.alert(
-            '⚠️ ATENCION',
-            `${usuario?.nombre || 'El usuario'} ya tiene dojos registrados en la semana ${semana}. No se puede registrar dojos más de una vez por semana.`
-          );
-          return;
-        }
-      }
-    }
 
     setGuardando(true);
     try {

@@ -75,7 +75,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | PR-01 | **Autoguardado del conteo** | Abrir Conteo → asignar +1 dojo a un jugador → cerrar la app por completo → reabrir → ir a Conteo | Se recupera el valor sin guardar en servidor | ⬜ |
 | PR-02 | **Cache por semana** | Simular cambio de semana (modificar fecha del dispositivo) y reabrir Conteo | No se cargan puntos de otra semana | ⬜ |
 | PR-03 | **Guardar lote** | Asignar puntos a 2 jugadores → Guardar → contraseña → aceptar | Registros creados, totales actualizados y cache limpia | ⬜ |
-| PR-04 | **Regla "un dojo por semana"** | Guardar dojos para un jugador → intentar guardar dojos otra vez la misma semana | Alerta que bloquea el segundo registro | ⬜ |
+| PR-04 | **Un conteo por semana** | Guardar dojos para un jugador → intentar guardar dojos otra vez en la misma semana | Alerta "Conteo de esta semana ya registrado" con el rango de fechas; no se abre el modal de contraseña y no se envía nada | ⬜ |
 | PR-05 | **Edición histórica** | Abrir historial completo → editar un registro → guardar | Totales del usuario ajustados por la diferencia y `historialModificaciones` con la entrada | ⬜ |
 | PR-06 | **Lote vacío** | Pulsar Guardar sin asignar puntos | Alerta de "sin puntos" y no se envía petición | ⬜ |
 
@@ -191,6 +191,10 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | PR-62 | **Pantallas pequeñas** | Abrir en un teléfono de 5" | La ruleta, el progreso y el botón de reintento entran sin recortes | ⬜ |
 | PR-77 | **Avance automático (animaciones del sistema desactivadas)** | En un dispositivo con "Quitar animaciones" activo, abrir la app con el servidor dormido y no tocar | La ruleta sigue avanzando sola (giro → resultado → siguiente) | ⬜ |
 | PR-78 | **Ruleta de minijuegos** | Apuestas → Ruleta (6 campos) → girar 5 veces | Cada ganador sale de la ruleta ("QUEDAN n DE 6 · YA SALIERON"); al quedar 1 se reinicia con los 6 | ✅ en dispositivo (6 campos, ciclo completo) |
+| PR-79 | **Build de APK en EAS (perfil `preview`)** | `npm run verificar-deps` → `eas build -p android --profile preview` y descargar el APK | La build termina en verde, el APK instala y abre con la API de producción sin necesitar Metro | ⬜ |
+| PR-80 | **APK con semana lunes-domingo y bloqueo semanal** | Instalar el APK posterior al 2026-12-04 → Conteo → guardar dojos → repetir en la misma semana | El segundo intento se bloquea con el mensaje y el rango de fechas | ⬜ |
+| PR-81 | **Cambio de semana por fecha** | Con fecha jueves 3 dic 2026 registrar la lista; cambiar la fecha del dispositivo a miércoles 9 dic y registrar otra | Ambas pasan (`2026-S48` y `2026-S49`); no aparece el bloqueo | ⬜ |
+| PR-82 | **Bloqueo en servidor (409)** | `POST /api/conteo-semanal` dos veces con el mismo `usuarioId` + `semana` y `dojos > 0` | La segunda responde `409` con el mensaje de conteo semanal y no suma puntos | ⬜ |
 
 ---
 
@@ -212,7 +216,7 @@ en [`docs/02-REQUISITOS.md`](./docs/02-REQUISITOS.md).
 | B-10 | Validación de entrada con `express-validator` (H-09) | 🟠 P1 |
 | B-11 | Manejo centralizado de errores (H-08) | 🟠 P1 |
 | B-12 | Validar `avatar` contra catálogo (H-19) | 🟠 P1 |
-| B-13 | ~~Semana ISO correcta (H-10)~~ ✅ **Hecho 2026-12-02** (regla propia documentada) | 🟠 P1 |
+| B-13 | ~~Semana correcta (H-10)~~ ✅ **Hecho 2026-12-04** (lunes a domingo desde el primer lunes de enero) | 🟠 P1 |
 | B-14…B-20 | Paginación, edición de apuestas, reportes, toasts, rifa en backend, panel web | 🟡 P2 |
 | B-21, B-22 | Tests unitarios y de integración | 🟢 P3 |
 | B-23…B-28 | CI/CD, Docker, TypeScript en backend, helmet/rate-limit, logs, OpenAPI | 🟢 P3 |
