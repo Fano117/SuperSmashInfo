@@ -3,10 +3,10 @@
 Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ejecutadas** y
 **pruebas manuales pendientes**.
 
-**Última actualización:** 2026-12-02
+**Última actualización:** 2026-12-04
 **Commit de referencia:** rama `main` (ver `git log`)
 **Entorno de verificación:** Windows, Node.js + npm, Expo SDK 58 (Expo Go en tablet Android), MongoDB local temporal para las pruebas de API.
-**Total:** 78 pruebas manuales (PR-01…PR-78) + 14 verificaciones automáticas (A-01…A-14).
+**Total:** 82 pruebas manuales (PR-01…PR-82) + 15 verificaciones automáticas (A-01…A-15).
 
 ---
 
@@ -36,8 +36,9 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | A-10 | **Integridad de apuestas** | Backend local + MongoDB real con 5 usuarios temporales y limpieza posterior | ✅ 4 × 0.5 dojos → +1.5/−0.5; doble resolución → 409 sin duplicar; mimidos → perdedor +1.5; sin saldo → 400; cancelar → 200; suma de puntos conservada |
 | A-11 | **Borrado lógico de jugadores** | Backend local + MongoDB real con usuarios temporales y limpieza posterior | ✅ Deuda/apuesta pendiente → 409; eliminar → desaparece de usuarios/tabla/banco; historial conserva el nombre; conteo de eliminado → 400 sin escrituras parciales; mismo nombre reactiva con puntos a cero |
 | A-12 | **Fotos persistentes** | Backend local + MongoDB real: subir/devolver/eliminar PNG y compatibilidad con foto en disco | ✅ Bytes y `Content-Type` idénticos; el listado no expone el binario; eliminar foto/usuario → 404; las fotos antiguas en `/uploads` se siguen sirviendo |
-| A-13 | **Regla de semana** | `node -e` con 8 fechas límite sobre `semanaService.etiquetaSemana()` | ✅ 1 y 7 de enero → S1; 8 de enero → S2; 31 de diciembre (normal y bisiesto) → S53; sin desfases por DST |
+| A-13 | **Regla de semana (lunes a domingo desde el primer lunes de enero)** | `node -e` con 10 fechas límite sobre `semanaService.etiquetaSemana()` | ✅ 1 ene 2026 → `2025-S52`; 5 ene → `2026-S1`; 11 ene → `2026-S1`; 12 ene → `2026-S2`; 3 dic → `2026-S48`; 9 dic → `2026-S49`; 31 dic → `2026-S52`; 1 ene 2027 → `2026-S52`; 4 ene 2027 → `2027-S1`; 29 dic 2025 → `2025-S52`; sin desfases por DST |
 | A-14 | **Apuestas, conteo y usuarios (integración)** | Script temporal con Express + `fetch` sobre las rutas reales y un `mongod` local en puerto aislado (base temporal, sin tocar producción) | ✅ dojos 4×0.5 → +1.5/−0.5 y suma conservada; 6 resoluciones simultáneas → 1×200 y 5×409; mimidos → perdedor +1.5, resto −0.5 con `rol`/`detalle` correctos; saldo gastado antes de resolver → 400, rollback y sigue pendiente; 2 y 3 jugadores; 1 jugador → 400; conteo concurrente con una resolución sin pisar `$inc`; valores no numéricos → 400 sin escribir; `PUT /usuarios/:id` ya no sobrescribe puntos; registros de apuesta no editables |
+| A-15 | **Semana cliente vs. servidor** | Compilar `mobile/utils/semana.ts` con `tsc` y comparar `etiquetaSemana` contra `backend/src/services/semanaService.js` para 1.827 días (1 ene 2024 – 31 dic 2028) | ✅ 0 diferencias y 262 etiquetas distintas; `textoRangoSemana(2026-12-03)` → `30 nov – 6 dic` y `(2026-12-09)` → `7 dic – 13 dic` |
 
 > **Limitación:** no hay tests unitarios ni de integración en el repo (backlog B-21/B-22).
 > Las verificaciones anteriores cubren compilación y tipos, **no comportamiento en ejecución**.

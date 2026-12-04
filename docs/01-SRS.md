@@ -46,7 +46,7 @@ El sistema gestiona:
 | **Pendejo / Mimido / Castitonto** | Unidades de puntaje que **restan** al total. |
 | **Chescos** | Unidad de puntaje **neutral** (no afecta el total; es una cuenta aparte). |
 | **Total** | `dojos − pendejos − mimidos − castitontos` (virtual, no persistido). |
-| **Semana** | Identificador `AAAA-Snn` (ej. `2025-S49`), calculado en el cliente. |
+| **Semana** | Identificador `AAAA-Snn` (ej. `2026-S48`) de la semana de **lunes a domingo contada desde el primer lunes de enero**, calculado por fecha en cliente (`utils/semana.ts`) y servidor (`semanaService.js`). |
 | **Banco** | Fondo común de dinero del grupo (documento único). |
 | **Deuda** | Monto que un jugador debe al banco. |
 | **Rifa** | Sorteo de "cosas" (tareas/premios) asignadas a jugadores. |
@@ -98,7 +98,7 @@ Arquitectura **cliente–servidor** en dos capas:
 | **Organizador / Jugador** | Persona del grupo que usa la app (dispositivo compartido). | Toda la UI. Puede crear/editar/eliminar jugadores, registrar puntos, pagos, rifas. |
 | **Administrador implícito** | Quien conoce la contraseña local. | Autoriza operaciones sensibles mediante el modal de contraseña. |
 | **Sistema (API)** | Backend. | Valida, persiste, calcula saldos y devuelve JSON. |
-| **Sistema (cliente)** | App. | Calcula `total`, semana, cachea y valida reglas antes de llamar a la API. |
+| **Sistema (cliente)** | App. | Muestra el `total` que calcula el backend, calcula la semana para la UI, cachea el conteo en curso y valida reglas antes de llamar a la API. |
 
 > **Observación:** no existen cuentas ni roles por jugador. La autorización de **todas** las
 > mutaciones es una **contraseña compartida validada en el servidor** (`APP_PASSWORD`) que emite un
@@ -108,10 +108,12 @@ Arquitectura **cliente–servidor** en dos capas:
 ### 2.4 Entorno operativo
 - **Backend:** Node.js ≥ 18, Express 4, Mongoose 8, MongoDB. Desplegado típicamente en Render
   (`https://supersmashinfo.onrender.com/api`). Puerto configurable (`PORT`, por defecto 3000).
-- **Frontend:** Expo SDK 54, React Native 0.81, React 19, TypeScript. Android (package
+- **Frontend:** Expo SDK 58, React Native 0.88, React 19, TypeScript. Android (package
   `com.fano117.supersmashinfo`), iOS y Web (`react-native-web`).
 - **Almacenamiento local del cliente:** `AsyncStorage` (conteo en curso, lista/resultados de rifa).
-- **Archivos subidos:** disco local del servidor en `backend/uploads/avatars`.
+- **Archivos subidos:** la foto de perfil se guarda en **MongoDB** (`fotoData`/`fotoMime`) y se
+  sirve en `GET /api/usuarios/:id/foto`; el disco (`backend/uploads/avatars`) solo conserva fotos
+  antiguas por compatibilidad (H-16 resuelto).
 
 ### 2.5 Restricciones de diseño
 - Base de datos **MongoDB** (documental). No hay migraciones formales; el esquema lo define Mongoose.
@@ -380,7 +382,8 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   "despertando" mientras tanto (útil con hosts gratuitos).
 
 - **RF-SIS-03 — Servir avatares.**
-  El backend sirve archivos estáticos en `/uploads` (fotos de perfil).
+  El backend sirve la foto de perfil desde MongoDB en `GET /api/usuarios/:id/foto`; además mantiene
+  los estáticos en `/uploads` para las fotos antiguas (H-16 resuelto).
 
 - **RF-SIS-04 — Tema 8-bit.**
   La interfaz usa paleta retro, fuentes `Press Start 2P` y `VT323`, y componentes tipo arcade.

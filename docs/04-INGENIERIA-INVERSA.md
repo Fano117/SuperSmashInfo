@@ -126,8 +126,8 @@ SuperSmash_info/
 **Frontend** (`mobile/package.json`, selección):
 | Dependencia | Uso |
 |---|---|
-| `expo` ~54, `expo-router` ~6 | Framework y navegación por archivos |
-| `react` 19, `react-native` 0.81 | UI |
+| `expo` ~58, `expo-router` ~58 | Framework y navegación por archivos |
+| `react` 19.3, `react-native` 0.88 | UI |
 | `@react-navigation/*` | Tabs |
 | `@react-native-async-storage/async-storage` | Cache local |
 | `expo-image-picker` | Selección de foto |
@@ -303,7 +303,7 @@ Otros estados viven por pantalla (p. ej. `puntosUsuarios`, `historialSemanas`, `
 | H-23 | Estilos extensos y duplicados en pantallas (varios `StyleSheet` grandes). |
 | H-24 | Dos paletas (`constants/theme.ts` y `constants/smashTheme.ts`) con nombres distintos. |
 | H-25 | Backend en JS y frontend en TS sin tipos compartidos. |
-| H-26 | `README` raíz no lista todos los endpoints (p. ej. highscores, dojo-rifa). |
+| H-26 | ~~`README` raíz no lista todos los endpoints (p. ej. highscores, dojo-rifa).~~ **Resuelto 2026-12-04:** el `README.md` raíz lista todos los endpoints con marca 🔒 de autenticación, y `backend/README.md` se alineó con las rutas reales. |
 
 ---
 

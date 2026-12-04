@@ -7,6 +7,38 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-04 — Revisión y actualización de la documentación
+
+**Tipo:** documentación
+**Motivo:** tras el cambio de semana (lunes a domingo) y la migración a Expo SDK 58, varias partes de
+la documentación seguían describiendo el comportamiento anterior (semana ISO/regla propia, SDK 54,
+fotos en disco, endpoints incompletos y numeración de pruebas desfasada).
+
+### Cambios
+
+| Archivo | Qué cambió |
+|---|---|
+| `docs/README.md` | Rango de pruebas `PR-01…PR-82` y fecha de actualización. |
+| `docs/01-SRS.md` | Definición de **Semana** (lunes a domingo, cliente + servidor), actor cliente (usa el `total` del backend), entorno (Expo SDK 58 / RN 0.88) y fotos en MongoDB (RF-SIS-03). |
+| `docs/04-INGENIERIA-INVERSA.md` | Versiones del frontend (Expo ~58, RN 0.88) y **H-26 resuelto** (el README raíz ya lista todos los endpoints). |
+| `docs/05-API.md` | Ejemplos de `semana` alineados a la regla actual (`2026-S48`) y `fotoUrl` con el formato nuevo (`/api/usuarios/:id/foto?v=...`). |
+| `PRUEBAS.md` | Fecha y total (82 manuales, A-01…A-15); A-13 reescrita con la regla lunes-domingo; **A-15** nueva (comparación cliente vs servidor, 1.827 días, 0 diferencias). |
+| `README.md` | Lista completa de endpoints con marca 🔒 de auth, secciones de Highscores/Rifa/Sistema y flujo de **APK con EAS** (`preview`). |
+| `backend/README.md` | Marcas 🔒 corregidas (cancelar apuesta, highscore, eliminar rifa), endpoints de foto GET/DELETE, modelos `RegistroSemanal`/`Apuesta` ampliados, nota de `express-validator` sin uso (H-09) y CORS abierto (H-03). |
+
+### Verificación
+
+```text
+Revisión cruzada docs vs código: routes/index.js + requireAuth por ruta → tabla de auth coincide
+Semana: A-13/A-15 (10 fechas límite + 1.827 días) → 0 diferencias
+Versiones: mobile/package.json → expo ~58.1.1, expo-router ^58.0.34, RN 0.88.1, react 19.3.0
+Sin cambios de código en esta entrada (solo documentación).
+```
+
+> Pendiente en `PRUEBAS.md`: PR-04, PR-80, PR-81 y PR-82 requieren dispositivo/backend vivo.
+
+---
+
 ## 2026-12-04 — Conteo: semana de lunes a domingo y "un conteo por semana" real
 
 **Tipo:** corrección / regla de negocio

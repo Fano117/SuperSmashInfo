@@ -38,7 +38,7 @@ erDiagram
     REGISTRO_SEMANAL {
         ObjectId _id PK
         ObjectId usuario FK "ref Usuario (required)"
-        string semana "AAAA-Snn (required)"
+        string semana "AAAA-Snn lun-dom (required)"
         number dojos
         number pendejos
         number mimidos
@@ -434,7 +434,7 @@ db.dojorifas.createIndex({ createdAt: -1 });
 |----|----------|---------------|
 | DB-01 | ~~`semana` es `String`, pero `ultimas-dos-semanas` filtra con `Date` (`$gte`).~~ **Resuelto 2026-12-02:** se filtran las etiquetas `AAAA-Snn` de la semana actual y la anterior (con fallback por `createdAt`). | — |
 | DB-02 | `Highscore.juego` `enum` y `tipoPunto` bien definidos; `Usuario.avatar` sin `enum`. | Validar avatar contra lista o mover a catálogo. |
-| DB-03 | Sin índices en `registrosemanals(usuario,semana)` ni en `apuestas`. | Añadir índices (incluidos en DDL §3). |
+| DB-03 | Sin índices en `registrosemanals(usuario,semana)` ni en `apuestas`. | Índices de `registrosemanals` documentados en el DDL §3; `apuestas` sigue pendiente (el modelo no declara índices). |
 | DB-04 | ~~Sin cascada al borrar usuario.~~ **Resuelto 2026-12-02:** borrado lógico (`activo: false`) que conserva el historial; se bloquea si hay deuda o apuestas pendientes. | — |
 | DB-05 | `Banco` singleton sin garantía de unicidad. | Documento con `_id` fijo (ej. `"global"`) o colección `cuentas`. |
 | DB-06 | `DojoRifa.resultados.jugador` es texto libre (no referencia). | Guardar `usuarioId` además del nombre. |

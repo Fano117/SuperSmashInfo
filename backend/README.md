@@ -81,7 +81,9 @@ El servidor estará disponible en `http://localhost:3000`
 - `PUT /api/usuarios/:id/puntos` - Actualizar puntos del usuario
 - `DELETE /api/usuarios/:id` - Eliminar usuario
 - `GET /api/usuarios/:id/historial` - Historial del usuario
-- `POST /api/usuarios/:id/foto` - Subir foto de perfil
+- 🔒 `POST /api/usuarios/:id/foto` - Subir foto de perfil (se guarda en MongoDB)
+- `GET /api/usuarios/:id/foto` - Servir foto de perfil
+- 🔒 `DELETE /api/usuarios/:id/foto` - Eliminar foto de perfil
 
 ### Conteo Semanal
 - `GET /api/conteo-semanal` - Obtener todos los registros
@@ -108,20 +110,20 @@ El servidor estará disponible en `http://localhost:3000`
 - `GET /api/apuestas/historial` - Historial de apuestas
 - 🔒 `POST /api/apuestas` - Crear nueva apuesta
 - 🔒 `POST /api/apuestas/:id/resolver` - Resolver apuesta
-- `DELETE /api/apuestas/:id` - Cancelar apuesta
+- 🔒 `DELETE /api/apuestas/:id` - Cancelar apuesta
 
 ### Highscores
 - `GET /api/highscores` - Récord global por juego
 - `GET /api/highscores/:juego` - Top 10 del juego
 - `GET /api/highscores/:juego/global` - Récord global
 - `GET /api/highscores/:juego/usuario/:usuarioId` - Récord por usuario
-- `POST /api/highscores` - Guardar puntuación (solo si es mayor)
+- 🔒 `POST /api/highscores` - Guardar puntuación (solo si es mayor)
 
 ### Rifa del Dojo
 - `GET /api/dojo-rifa` - Últimas rifas
 - `GET /api/dojo-rifa/ultima` - Última rifa
-- `POST /api/dojo-rifa` - Guardar rifa terminada
-- `DELETE /api/dojo-rifa/:id` - Eliminar rifa
+- 🔒 `POST /api/dojo-rifa` - Guardar rifa terminada
+- 🔒 `DELETE /api/dojo-rifa/:id` - Eliminar rifa
 
 ## 📊 Modelos de Datos
 
@@ -150,12 +152,17 @@ El servidor estará disponible en `http://localhost:3000`
 ```javascript
 {
   usuario: ObjectId,
-  semana: String,
+  semana: String,              // AAAA-Snn (lunes a domingo desde el primer lunes de enero)
+  origen: 'conteo' | 'apuesta',
+  apuesta: ObjectId,           // solo si origen = 'apuesta'
+  rol: 'ganador' | 'perdedor', // solo si origen = 'apuesta'
+  detalle: String,             // texto legible para el historial
   dojos: Number,
   pendejos: Number,
   mimidos: Number,
   castitontos: Number,
-  chescos: Number
+  chescos: Number,
+  historialModificaciones: Array
 }
 ```
 
@@ -175,8 +182,10 @@ El servidor estará disponible en `http://localhost:3000`
   participantes: [ObjectId],
   tipoPunto: 'dojos' | 'pendejos' | 'chescos' | 'mimidos' | 'castitontos',
   cantidad: Number,
+  semana: String,
   ganador: ObjectId,
-  estado: 'pendiente' | 'resuelta' | 'cancelada'
+  estado: 'pendiente' | 'resuelta' | 'cancelada',
+  cambios: [{ usuario: ObjectId, delta: Number, rol: String }]
 }
 ```
 
@@ -187,11 +196,12 @@ El servidor estará disponible en `http://localhost:3000`
 - **Mongoose**: ODM para MongoDB
 - **CORS**: Cross-Origin Resource Sharing
 - **XLSX**: Exportación de Excel
-- **Express Validator**: Validación de datos
+- **Express Validator**: declarada, pero aún **sin uso** (H-09); la validación es explícita en las rutas.
 
 ## 📝 Notas
 
-- El servidor usa CORS para permitir peticiones desde el frontend
+- El servidor usa CORS abierto (`cors()`) para permitir peticiones desde el frontend; en producción
+  conviene restringirlo con una allowlist (H-03).
 - Todos los errores se manejan con middleware centralizado
 - Los puntos soportan decimales y negativos
 - Las transacciones del banco están auditadas con timestamps

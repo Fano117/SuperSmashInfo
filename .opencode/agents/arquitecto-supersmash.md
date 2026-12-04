@@ -75,7 +75,7 @@ Luego inspecciona solo los archivos que el cambio toca. Si la documentación con
 - Base: `process.env.MONGODB_URI`; puerto `process.env.PORT` (3000 por defecto).
 
 ### Frontend (`mobile/`)
-- **Expo SDK 54 + React Native 0.81 + React 19 + TypeScript** (`strict: true`), alias de imports
+- **Expo SDK 58 + React Native 0.88 + React 19 + TypeScript** (`strict: true`), alias de imports
   `@/*` → raíz de `mobile/` (`tsconfig.json`).
 - **Navegación**: `expo-router` por archivos. Tabs en `app/(tabs)/_layout.tsx`
   (`index`, `conteo`, `minijuego`, `dojo`, `banco`; `tabla` oculta con `href: null`).

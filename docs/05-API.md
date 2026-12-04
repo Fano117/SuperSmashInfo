@@ -95,7 +95,7 @@ Lista los jugadores **activos** (`activo` distinto de `false`) ordenados por `no
     "chescos": 3,
     "deuda": 150,
     "avatar": "mario",
-    "fotoUrl": "/uploads/avatars/65f...-1700000000000.jpg",
+    "fotoUrl": "/api/usuarios/65f.../foto?v=1700000000000",
     "createdAt": "2026-01-01T00:00:00.000Z",
     "updatedAt": "2026-01-01T00:00:00.000Z",
     "total": 9.5,
@@ -190,7 +190,7 @@ contadas desde el primer lunes de enero), orden `semana` desc.
 Registra un conteo y actualiza los totales del usuario.
 **Body**
 ```json
-{ "usuarioId": "65f...", "semana": "2026-S49", "dojos": 1, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 2 }
+{ "usuarioId": "65f...", "semana": "2026-S48", "dojos": 1, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 2 }
 ```
 `semana` es opcional: si falta se usa la semana actual; si viene con formato distinto de `AAAA-Snn`
 responde **400** (`La semana debe tener el formato AAAA-Snn`).
@@ -209,7 +209,7 @@ Registra varios conteos y actualiza cada usuario.
 **Body**
 ```json
 {
-  "semana": "2026-S49",
+  "semana": "2026-S48",
   "registros": [
     { "usuarioId": "65f...", "dojos": 1, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0 },
     { "usuarioId": "660...", "dojos": 0, "pendejos": 2, "mimidos": 0, "castitontos": 0, "chescos": 1 }
@@ -229,10 +229,10 @@ tipo apostado). Los movimientos de una misma apuesta comparten `apuesta`; la app
 ```json
 [
   {
-    "semana": "2025-S49",
+    "semana": "2026-S48",
     "registros": [
-      { "_id": "...", "usuario": { "_id": "...", "nombre": "FANO", "avatar": "mario", "fotoUrl": null }, "semana": "2025-S49", "origen": "conteo", "dojos": 1, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0, "historialModificaciones": [] },
-      { "_id": "...", "usuario": { "_id": "...", "nombre": "FANO" }, "semana": "2025-S49", "origen": "apuesta", "apuesta": "...", "rol": "ganador", "detalle": "Ganó la apuesta de 0.5 dojos", "dojos": 1.5, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0 }
+      { "_id": "...", "usuario": { "_id": "...", "nombre": "FANO", "avatar": "mario", "fotoUrl": null }, "semana": "2026-S48", "origen": "conteo", "dojos": 1, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0, "historialModificaciones": [] },
+      { "_id": "...", "usuario": { "_id": "...", "nombre": "FANO" }, "semana": "2026-S48", "origen": "apuesta", "apuesta": "...", "rol": "ganador", "detalle": "Ganó la apuesta de 0.5 dojos", "dojos": 1.5, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0 }
     ]
   }
 ]

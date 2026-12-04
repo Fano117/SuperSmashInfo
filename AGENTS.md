@@ -8,7 +8,7 @@ implementar, corregir o revisar.
 Aplicación de gestión de puntos de un grupo ("Dojo Smash") con temática 8-bit:
 
 - **Backend** (`backend/`): API REST con **Node.js + Express 4 + Mongoose 8 + MongoDB**.
-- **Frontend** (`mobile/`): app **Expo SDK 54 + React Native 0.81 + React 19 + TypeScript** (estricto).
+- **Frontend** (`mobile/`): app **Expo SDK 58 + React Native 0.88 + React 19 + TypeScript** (estricto).
 - **Base de datos**: MongoDB (base única), sin migraciones formales.
 - **Documentación viva**: `docs/` (generada por ingeniería inversa).
 
