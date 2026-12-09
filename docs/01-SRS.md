@@ -446,7 +446,7 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 ## 5. Reglas de negocio (RN)
 
 - **RN-01 — Cálculo del total:** `total = dojos − pendejos − mimidos − castitontos`. `chescos` **no**
-  afecta el total. (Fuente de verdad: virtual de `Usuario` y recálculo en `tabla.tsx`.)
+  afecta el total. (Fuente de verdad: virtual `Usuario.total` del backend; `tabla.tsx` solo lo muestra y ordena.)
 - **RN-02 — Un conteo por semana:** un jugador no puede registrar `dojos > 0` dos veces en la misma
   semana (lunes a domingo, contada desde el primer lunes de enero). La semana se detecta **por la
   fecha**, no contando 7 días exactos entre sesiones.
@@ -454,7 +454,8 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   enero, calculado por la fecha en cliente (`utils/semana.ts`) y servidor (`semanaService.js`).
 - **RN-04 — Apuestas:** el ganador recibe `cantidad × nºPerdedores`; cada perdedor pierde `cantidad`.
   Se valida saldo suficiente: nadie queda en negativo.
-- **RN-05 — Pago de deuda:** reduce la deuda del jugador y aumenta el banco.
+- **RN-05 — Pago de deuda:** reduce la deuda del jugador (mínimo 0) y aumenta el banco por el monto
+  completo; si el abono supera la deuda, el excedente cuenta como ahorro.
 - **RN-06 — Gasto:** reduce el banco (si hay saldo) y aumenta la deuda del jugador; con varios
   jugadores el monto se divide a partes iguales.
 - **RN-07 — Highscore:** solo se actualiza si la nueva puntuación es estrictamente mayor.

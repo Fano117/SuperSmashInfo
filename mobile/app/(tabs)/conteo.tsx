@@ -54,8 +54,13 @@ export default function ConteoScreen() {
     };
   }>({});
   const [guardando, setGuardando] = useState(false);
-  // Semana ISO-8601 del dispositivo (misma regla que backend/src/services/semanaService.js)
-  const [semana] = useState(() => etiquetaSemana());
+  // Semana del Dojo (lunes a domingo desde el primer lunes de enero; misma regla que
+  // backend/src/services/semanaService.js). Se recalcula al volver a la pantalla por si la app
+  // quedó abierta de domingo a lunes (T-UI-03).
+  const [semana, setSemana] = useState(() => etiquetaSemana());
+  // Candado síncrono contra el doble toque en GUARDAR (el estado de React llega tarde, T-UI-01).
+  const guardandoRef = useRef(false);
+  const guardandoEdicionRef = useRef(false);
 
   // Estados para modales
   const [modalNuevoUsuario, setModalNuevoUsuario] = useState(false);
@@ -163,6 +168,7 @@ export default function ConteoScreen() {
   // (así se ven las apuestas resueltas desde la pestaña de Minijuegos).
   useFocusEffect(
     useCallback(() => {
+      setSemana(etiquetaSemana());
       const cargarHistorial = async () => {
         try {
           const historial = await api.getUltimasDosSemanas();
@@ -268,7 +274,18 @@ export default function ConteoScreen() {
   };
 
   const handleGuardarConfirmado = async () => {
-    if (guardando) return;
+    if (guardando || guardandoRef.current) return;
+
+    // Si cambió la semana con la pantalla abierta, no se envía con la etiqueta vieja.
+    const semanaActual = etiquetaSemana();
+    if (semanaActual !== semana) {
+      setSemana(semanaActual);
+      Alert.alert(
+        'Nueva semana',
+        `Ya empezó la semana ${semanaActual} (${textoRangoSemana()}). Revisa el conteo y vuelve a guardar.`
+      );
+      return;
+    }
 
     const registros = Object.entries(puntosUsuarios)
       .filter(([_, puntos]) => {
@@ -285,26 +302,41 @@ export default function ConteoScreen() {
         ...puntos,
       }));
 
+    guardandoRef.current = true;
     setGuardando(true);
     try {
       await api.registrarConteoBatch(semana, registros);
-      await refreshUsuarios();
-      setPuntosUsuarios({});
-      // Limpiar datos guardados localmente después de enviar exitosamente
-      await AsyncStorage.removeItem(CONTEO_STORAGE_KEY);
-      // Recargar historial
-      const historial = await api.getUltimasDosSemanas();
-      setHistorialSemanas(historial);
-      Alert.alert(
-        'COMPLETE!',
-        `Se registraron ${registros.length} conteos para la semana ${semana}`,
-        [{ text: 'OK' }]
-      );
     } catch (error) {
-      Alert.alert('Error', error instanceof Error ? error.message : 'Error al guardar');
-    } finally {
+      guardandoRef.current = false;
       setGuardando(false);
+      Alert.alert('Error', error instanceof Error ? error.message : 'Error al guardar');
+      return;
     }
+
+    // El servidor ya aplicó el conteo: se limpia de inmediato (estado y copia local) para que un
+    // fallo al refrescar no deje los valores listos para reenviarse (T-UI-02).
+    setPuntosUsuarios({});
+    await AsyncStorage.removeItem(CONTEO_STORAGE_KEY).catch(() => undefined);
+
+    const [refresco, historial] = await Promise.allSettled([
+      refreshUsuarios(),
+      api.getUltimasDosSemanas(),
+    ]);
+    if (historial.status === 'fulfilled') {
+      setHistorialSemanas(historial.value);
+    }
+    guardandoRef.current = false;
+    setGuardando(false);
+
+    Alert.alert(
+      'COMPLETE!',
+      `Se registraron ${registros.length} conteos para la semana ${semana}${
+        refresco.status === 'rejected' || historial.status === 'rejected'
+          ? '.\n\nNo se pudo refrescar la tabla; desliza para recargar.'
+          : ''
+      }`,
+      [{ text: 'OK' }]
+    );
   };
 
   const handleCrearUsuario = async () => {
@@ -484,22 +516,26 @@ export default function ConteoScreen() {
   };
 
   const handleGuardarEdicion = async () => {
-    if (!registroEditando) return;
+    if (!registroEditando || guardandoEdicionRef.current) return;
 
+    guardandoEdicionRef.current = true;
     setGuardandoEdicion(true);
     try {
       await api.editarRegistroSemanal(registroEditando._id, valoresEdicion);
-      await refreshUsuarios();
 
-      // Recargar historial
-      const historial = await api.getHistorialCompleto();
-      setHistorialCompleto(historial);
-      const historialReciente = await api.getUltimasDosSemanas();
-      setHistorialSemanas(historialReciente);
+      // La edición ya quedó guardada: un fallo al refrescar no debe mostrarse como error de guardado.
+      const [, historial, historialReciente] = await Promise.allSettled([
+        refreshUsuarios(),
+        api.getHistorialCompleto(),
+        api.getUltimasDosSemanas(),
+      ]);
+      if (historial.status === 'fulfilled') setHistorialCompleto(historial.value);
+      if (historialReciente.status === 'fulfilled') setHistorialSemanas(historialReciente.value);
 
       // Primero cerrar el modal de edición
       setModalEditarRegistro(false);
       setRegistroEditando(null);
+      guardandoEdicionRef.current = false;
       setGuardandoEdicion(false);
 
       // Mostrar alerta y luego reabrir historial
@@ -512,6 +548,7 @@ export default function ConteoScreen() {
         }
       ]);
     } catch (error) {
+      guardandoEdicionRef.current = false;
       setGuardandoEdicion(false);
       Alert.alert('Error', error instanceof Error ? error.message : 'No se pudo actualizar');
     }

@@ -91,7 +91,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RN-02 | Un jugador no puede registrar `dojos > 0` dos veces en la misma semana. La semana va de **lunes a domingo y se cuenta desde el primer lunes de enero** (semana 1 = primer lunes → su domingo; los días previos pertenecen a la última semana del año anterior), calculada por la fecha en backend (`semanaService.js`) y cliente (`mobile/utils/semana.ts`). Se valida en cliente y servidor (`409`). |
 | RN-03 | Semana en formato `AAAA-Snn` (lunes a domingo desde el primer lunes de enero). |
 | RN-04 | Apuesta (2, 3, 4 o más jugadores): todos apuestan `cantidad`; el elegido recibe `cantidad × (n − 1)` y cada uno de los demás pierde `cantidad` del mismo punto (ej. 4 × 0.5 → +1.5 y 3 × −0.5). Con `dojos` el elegido es el ganador; con `pendejos`, `mimidos`, `castitontos` o `chescos`, el perdedor. Solo con puntos existentes (nadie queda en negativo), sin duplicados y con suma de movimientos igual a 0. |
-| RN-05 | Pago de deuda: `banco += monto`, `deuda = max(0, deuda − monto)`. |
+| RN-05 | Pago de deuda: `banco += monto`, `deuda = max(0, deuda − monto)`. Si el abono supera la deuda, el excedente queda en el banco como **ahorro** (decidido 2026-12-05). |
 | RN-06 | Gasto: `banco -= monto` (si hay saldo), `deuda += monto`; se divide entre seleccionados. |
 | RN-07 | Highscore solo sube si es mayor. |
 | RN-08 | Cosa rifada queda no disponible hasta reiniciar. |
@@ -139,11 +139,11 @@ Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
 | ID | Tarea | Criterio de aceptación | Archivos |
 |----|-------|------------------------|----------|
 | B-07 | ~~**Arreglar guardado de highscores (H-05).**~~ **Hecho (2026-12-01):** selector de jugador en Arcade que asigna `jugadorActivo`. | Jugar con un jugador guarda su récord en servidor. | `app/(tabs)/minijuego.tsx`, `components/games/*` |
-| B-08 | **Operaciones atómicas** con `$inc`/transacciones en puntos, banco y resoluciones. **Parcial (2026-12-02):** apuestas resueltas con `$inc` + guarda de saldo; quedan `conteoSemanal.js` y `banco.js`. | Sin pérdidas por concurrencia. | `conteoSemanal.js`, `banco.js`, `apuestas.js` |
+| B-08 | ~~**Operaciones atómicas**~~ **Hecho (2026-12-05):** conteo, edición, banco y `/puntos` también son atómicos con compensación (ver `04` H-06). Antes: con `$inc`/transacciones en puntos, banco y resoluciones. **Parcial (2026-12-02):** apuestas resueltas con `$inc` + guarda de saldo; quedan `conteoSemanal.js` y `banco.js`. | Sin pérdidas por concurrencia. | `conteoSemanal.js`, `banco.js`, `apuestas.js` |
 | B-09 | ~~**Unificar cálculo de `total`.**~~ **Hecho (2026-12-02):** `tabla.tsx` usa el virtual `usuario.total` del backend (y ordena por él); ya no recalcula. La exportación abre el XLSX real del backend en el navegador. | El cliente no recalcula; usa `usuario.total`. | `mobile/app/(tabs)/tabla.tsx`, `mobile/services/api.ts` |
 | B-10 | **Validación de entrada** con `express-validator` (dependencia ya instalada pero sin uso). | Payloads inválidos → 422 con detalle. | `backend/src/routes/*` |
 | B-11 | **Manejo centralizado de errores coherente.** Hoy las rutas capturan y responden; el `errorHandler` global casi no se usa. | Errores homogéneos `{ success, message }`. | `errorHandler.js`, rutas |
-| B-12 | **Validar `avatar` contra catálogo** en backend. | Avatar inválido → 400. | `models/Usuario.js` |
+| B-12 | ~~**Validar `avatar` contra catálogo** en backend.~~ **Hecho** (verificado 2026-12-05, T-USU-12). | Avatar inválido → 400. | `models/Usuario.js` |
 | B-13 | ~~**Semana correcta**~~ **Hecho (2026-12-04):** la semana pasa a **lunes a domingo contada desde el primer lunes de enero**, calculada por la fecha en `semanaService.js` y `mobile/utils/semana.ts`. Sustituye la regla de bloques de 7 días desde el 1 de enero, que hacía coincidir dos sesiones seguidas en la misma etiqueta. Las etiquetas históricas no se migran. | Dos sesiones semanales consecutivas siempre caen en semanas distintas. | `backend/src/services/semanaService.js`, `mobile/utils/semana.ts` |
 
 ### 3.3 P2 — Mejoras funcionales
@@ -162,8 +162,8 @@ Rutas montadas en `backend/src/routes/index.js` bajo `/api`.
 
 | ID | Tarea | Beneficio |
 |----|-------|-----------|
-| B-21 | Tests unitarios (Jest) de lógica de negocio (total, apuestas, banco). | Evita regresiones. |
-| B-22 | Tests de integración de endpoints (supertest + Mongo en memoria). | Confianza en API. |
+| B-21 | ~~Tests unitarios de lógica de negocio.~~ **Hecho (2026-12-05)** con `node:test` en lugar de Jest (`backend/test/`, `npm test`). | Evita regresiones. |
+| B-22 | ~~Tests de integración de endpoints.~~ **Hecho (2026-12-05):** `fetch` contra la app real + `mongod` temporal aislado (90 pruebas; ver `07-PLAN-PRUEBAS.md`). | Confianza en API. |
 | B-23 | CI/CD (GitHub Actions: lint + tests + build). | Calidad continua. |
 | B-24 | Docker Compose (Mongo + API) y variables de entorno documentadas. | Reproducibilidad. |
 | B-25 | Migrar backend a TypeScript y compartir tipos con `mobile/types`. | Menos desalineación. |

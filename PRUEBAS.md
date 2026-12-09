@@ -3,10 +3,10 @@
 Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ejecutadas** y
 **pruebas manuales pendientes**.
 
-**Última actualización:** 2026-12-04
+**Última actualización:** 2026-12-08
 **Commit de referencia:** rama `main` (ver `git log`)
-**Entorno de verificación:** Windows, Node.js + npm, Expo SDK 58 (Expo Go en tablet Android), MongoDB local temporal para las pruebas de API.
-**Total:** 82 pruebas manuales (PR-01…PR-82) + 15 verificaciones automáticas (A-01…A-15).
+**Entorno de verificación:** Windows 11, Node.js 24.11.0, Expo SDK 58 (Expo Go en tablet Android), MongoDB 7.0.14 local temporal (puerto y `dbpath` aislados, borrado al terminar) para las pruebas de API.
+**Total:** 82 pruebas manuales (PR-01…PR-82) + 7 de interfaz (T-UI-01…07) + 20 verificaciones automáticas (A-01…A-20).
 
 ---
 
@@ -24,7 +24,7 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 
 | ID | Verificación | Comando | Resultado |
 |----|--------------|---------|-----------|
-| A-01 | Lint del frontend | `cd mobile && npm run lint` | ✅ 0 errores, 0 warnings |
+| A-01 | Lint del frontend | `cd mobile && npm run lint` | ❌ 83 errores **previos** (reglas de React Compiler/hooks en `RuletaCarga`, `ServerWakeScreen`, juegos, `banco.tsx:76`, `dojo.tsx:466`…); idénticos en el commit base `5e6edd4`, 0 nuevos (2026-12-05). La marca anterior "0 errores" no era correcta. |
 | A-02 | Typecheck estricto (TS) | `cd mobile && npx tsc --noEmit` | ✅ sin errores |
 | A-03 | Bundling real de Expo/Metro | `cd mobile && npx expo export --platform web` | ✅ 1108 módulos, 15 rutas exportadas |
 | A-04 | Sintaxis del backend | `node --check` sobre `backend/src/**/*.js` | ✅ sin errores |
@@ -38,10 +38,15 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | A-12 | **Fotos persistentes** | Backend local + MongoDB real: subir/devolver/eliminar PNG y compatibilidad con foto en disco | ✅ Bytes y `Content-Type` idénticos; el listado no expone el binario; eliminar foto/usuario → 404; las fotos antiguas en `/uploads` se siguen sirviendo |
 | A-13 | **Regla de semana (lunes a domingo desde el primer lunes de enero)** | `node -e` con 10 fechas límite sobre `semanaService.etiquetaSemana()` | ✅ 1 ene 2026 → `2025-S52`; 5 ene → `2026-S1`; 11 ene → `2026-S1`; 12 ene → `2026-S2`; 3 dic → `2026-S48`; 9 dic → `2026-S49`; 31 dic → `2026-S52`; 1 ene 2027 → `2026-S52`; 4 ene 2027 → `2027-S1`; 29 dic 2025 → `2025-S52`; sin desfases por DST |
 | A-14 | **Apuestas, conteo y usuarios (integración)** | Script temporal con Express + `fetch` sobre las rutas reales y un `mongod` local en puerto aislado (base temporal, sin tocar producción) | ✅ dojos 4×0.5 → +1.5/−0.5 y suma conservada; 6 resoluciones simultáneas → 1×200 y 5×409; mimidos → perdedor +1.5, resto −0.5 con `rol`/`detalle` correctos; saldo gastado antes de resolver → 400, rollback y sigue pendiente; 2 y 3 jugadores; 1 jugador → 400; conteo concurrente con una resolución sin pisar `$inc`; valores no numéricos → 400 sin escribir; `PUT /usuarios/:id` ya no sobrescribe puntos; registros de apuesta no editables |
+| A-16 | **Suite backend `npm test`** (2026-12-05) | `cd backend && npm test` (`node:test` + `mongod` temporal) | ✅ 90/90 en 3 ejecuciones seguidas, 0 omitidas; 10 invariantes; concurrencia ×10–20 y fallos inyectados (ver `docs/07-PLAN-PRUEBAS.md`) |
+| A-17 | Typecheck tras las correcciones | `cd mobile && npx tsc --noEmit` | ✅ sin errores |
+| A-18 | Bundling tras las correcciones | `npx expo export --platform web` | ✅ OK |
+| A-19 | **Salud del proyecto Expo** | `npx expo-doctor` + `npx expo install --check` | ✅ 20/20; dependencias al día; `expo-av` ya no se enlaza (causa del fallo R8 en EAS) |
+| A-20 | Build release Android local | `npx expo prebuild` + `gradlew assembleRelease` | ⬜ no completada: límite de 260 caracteres de ruta de Windows en CMake/ninja. Se valida en EAS (PR-79) |
 | A-15 | **Semana cliente vs. servidor** | Compilar `mobile/utils/semana.ts` con `tsc` y comparar `etiquetaSemana` contra `backend/src/services/semanaService.js` para 1.827 días (1 ene 2024 – 31 dic 2028) | ✅ 0 diferencias y 262 etiquetas distintas; `textoRangoSemana(2026-12-03)` → `30 nov – 6 dic` y `(2026-12-09)` → `7 dic – 13 dic` |
 
-> **Limitación:** no hay tests unitarios ni de integración en el repo (backlog B-21/B-22).
-> Las verificaciones anteriores cubren compilación y tipos, **no comportamiento en ejecución**.
+> Desde 2026-12-05 hay pruebas de integración del backend (`backend/test/`, A-16). La interfaz
+> sigue requiriendo dispositivo (T-UI y PR-xx).
 
 ---
 
@@ -192,7 +197,14 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | PR-62 | **Pantallas pequeñas** | Abrir en un teléfono de 5" | La ruleta, el progreso y el botón de reintento entran sin recortes | ⬜ |
 | PR-77 | **Avance automático (animaciones del sistema desactivadas)** | En un dispositivo con "Quitar animaciones" activo, abrir la app con el servidor dormido y no tocar | La ruleta sigue avanzando sola (giro → resultado → siguiente) | ⬜ |
 | PR-78 | **Ruleta de minijuegos** | Apuestas → Ruleta (6 campos) → girar 5 veces | Cada ganador sale de la ruleta ("QUEDAN n DE 6 · YA SALIERON"); al quedar 1 se reinicia con los 6 | ✅ en dispositivo (6 campos, ciclo completo) |
-| PR-79 | **Build de APK en EAS (perfil `preview`)** | `npm run verificar-deps` → `eas build -p android --profile preview` y descargar el APK | La build termina en verde, el APK instala y abre con la API de producción sin necesitar Metro | ⬜ |
+| PR-79 | **Build de APK en EAS (perfil `preview`)** | `npm run verificar-deps` → `eas build -p android --profile preview` y descargar el APK | La build termina en verde (ya sin el error R8 de `expo-av`), el APK instala y abre con la API de producción sin necesitar Metro | ⬜ |
+| T-UI-01 | Conteo: doble toque en Guardar | Tocar "Guardar" dos veces rápido | Un solo envío; sin 409 visible | ⬜ |
+| T-UI-02 | Conteo: cambio de semana con la pantalla abierta | Abrir Conteo el domingo, guardar tras medianoche | Aviso de semana nueva antes de guardar | ⬜ |
+| T-UI-03 | Banco: fallo parcial | Pagar a 3 jugadores con uno eliminado desde otro dispositivo | Solo queda seleccionado el fallido; reintentar no repite los otros pagos | ⬜ |
+| T-UI-04 | Banco: monto con coma | Escribir `12,5` | Se acepta como 12.50 | ⬜ |
+| T-UI-05 | Rifa: doble toque en "Dojo terminado" | Tocar dos veces | Una sola rifa en el historial | ⬜ |
+| T-UI-06 | Estados de pantalla | Recorrer pestañas sin red, con lista vacía y con datos | Loading, vacío y error con reintento visibles | ⬜ |
+| T-UI-07 | APK instalado | Instalar el APK de PR-79 | Abre y navega por todas las pestañas | ⬜ |
 | PR-80 | **APK con semana lunes-domingo y bloqueo semanal** | Instalar el APK posterior al 2026-12-04 → Conteo → guardar dojos → repetir en la misma semana | El segundo intento se bloquea con el mensaje y el rango de fechas | ⬜ |
 | PR-81 | **Cambio de semana por fecha** | Con fecha jueves 3 dic 2026 registrar la lista; cambiar la fecha del dispositivo a miércoles 9 dic y registrar otra | Ambas pasan (`2026-S48` y `2026-S49`); no aparece el bloqueo | ⬜ |
 | PR-82 | **Bloqueo en servidor (409)** | `POST /api/conteo-semanal` dos veces con el mismo `usuarioId` + `semana` y `dojos > 0` | La segunda responde `409` con el mensaje de conteo semanal y no suma puntos | ⬜ |

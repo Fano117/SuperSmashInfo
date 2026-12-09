@@ -187,7 +187,32 @@ sin el campo se consideran activos).
 | `valoresAnteriores` | `{dojos,pendejos,mimidos,castitontos,chescos}` (Number) | snapshot previo |
 | `valoresNuevos` | `{dojos,pendejos,mimidos,castitontos,chescos}` (Number) | snapshot nuevo |
 
-**Índices:** no declarados explícitamente (solo `_id`).
+**Índices declarados (2026-12-05):**
+
+```js
+// RN-02 en la base: un solo conteo con dojos > 0 por (usuario, semana). Frena la carrera
+// "comprobar y luego insertar" de peticiones simultáneas (T-CON-03/06).
+registroSemanalSchema.index(
+  { usuario: 1, semana: 1 },
+  { name: 'conteo_dojos_unico_por_semana', unique: true,
+    partialFilterExpression: { origen: 'conteo', dojos: { $gt: 0 } } }
+);
+registroSemanalSchema.index({ apuesta: 1 }, { sparse: true }); // movimientos de una apuesta
+```
+
+> Los registros antiguos **sin** `origen` quedan fuera del índice parcial; la ruta los sigue revisando
+> por consulta. **Antes de desplegar**, comprueba que producción no tenga ya duplicados (si los hay,
+> Mongoose no podrá crear el índice y lo registrará en el log):
+>
+> ```js
+> db.registrosemanals.aggregate([
+>   { $match: { origen: "conteo", dojos: { $gt: 0 } } },
+>   { $group: { _id: { u: "$usuario", s: "$semana" }, n: { $sum: 1 } } },
+>   { $match: { n: { $gt: 1 } } }
+> ])
+> ```
+>
+> La `semana` se guarda en forma canónica (`2026-S1`, nunca `2026-S01`) y con rango 1–53.
 
 ### 2.3 `bancos` (documento singleton)
 
@@ -197,7 +222,11 @@ sin el campo se consideran activos).
 | `total` | Number | — | `0` |
 | `createdAt` / `updatedAt` | Date | auto | — |
 
-> Se obtiene con `Banco.findOne()`; se crea con `total: 0` si no existe. **Debe existir un único
+> Desde 2026-12-05 se obtiene con `findOne().sort({ createdAt: 1 })` y, si no existe, se crea por upsert
+> con el `_id` fijo `000000000000000000000001` (dos peticiones simultáneas ya no crean dos bancos,
+> T-BAN-11). Los gastos descuentan con filtro `total >= monto` (nunca negativo).
+>
+> Antes: se obtenía con `Banco.findOne()`; se creaba con `total: 0` si no existía. **Debe existir un único
 > documento.** Las actualizaciones usan `$inc`.
 
 ### 2.4 `transaccions`
@@ -260,6 +289,7 @@ highscoreSchema.index({ juego: 1, usuario: 1 }, { unique: true }); // 1 récord 
 | `resultados` | `[ResultadoRifa]` | — | `[]` | Embebido. |
 | `totalCosas` | Number | — | `0` | = `resultados.length` al guardar. |
 | `fechaCreacion` | Date | — | `Date.now` | |
+| `clave` | String | — | — | **Nuevo 2026-12-05.** Clave de idempotencia que envía la app; opcional. |
 | `createdAt` / `updatedAt` | Date | auto | — | |
 
 **Subdocumento `ResultadoRifa`:**
@@ -270,7 +300,8 @@ highscoreSchema.index({ juego: 1, usuario: 1 }, { unique: true }); // 1 récord 
 | `cosa` | String | ✅ |
 | `jugador` | String | ✅ (nombre, **no** FK) |
 
-**Índices:** no declarados. Se ordena por `createdAt` desc.
+**Índices:** `clave` único parcial (`partialFilterExpression: { clave: { $type: "string" } }`): las rifas
+sin clave (antiguas) no chocan entre sí. Se ordena por `createdAt` desc (desempate por `_id`).
 
 ---
 
@@ -332,12 +363,17 @@ db.createCollection("registrosemanals", {
     }
   }
 });
-db.registrosemanals.createIndex({ usuario: 1, semana: 1 });
+db.registrosemanals.createIndex(
+  { usuario: 1, semana: 1 },
+  { name: "conteo_dojos_unico_por_semana", unique: true,
+    partialFilterExpression: { origen: "conteo", dojos: { $gt: 0 } } }
+);
+db.registrosemanals.createIndex({ apuesta: 1 }, { sparse: true });
 db.registrosemanals.createIndex({ semana: -1 });
 
 // ---------- BANCO (singleton) ----------
 db.createCollection("bancos");
-db.bancos.createIndex({ _id: 1 }); // único documento
+// Único documento: la API lo crea con _id fijo ObjectId("000000000000000000000001") si no existe.
 
 // ---------- TRANSACCIONES ----------
 db.createCollection("transaccions", {
@@ -396,6 +432,10 @@ db.highscores.createIndex({ juego: 1, usuario: 1 }, { unique: true });
 // ---------- DOJO RIFA ----------
 db.createCollection("dojorifas");
 db.dojorifas.createIndex({ createdAt: -1 });
+db.dojorifas.createIndex(
+  { clave: 1 },
+  { unique: true, partialFilterExpression: { clave: { $type: "string" } } }
+);
 ```
 
 ### Script de seed
@@ -433,12 +473,12 @@ db.dojorifas.createIndex({ createdAt: -1 });
 | ID | Hallazgo | Recomendación |
 |----|----------|---------------|
 | DB-01 | ~~`semana` es `String`, pero `ultimas-dos-semanas` filtra con `Date` (`$gte`).~~ **Resuelto 2026-12-02:** se filtran las etiquetas `AAAA-Snn` de la semana actual y la anterior (con fallback por `createdAt`). | — |
-| DB-02 | `Highscore.juego` `enum` y `tipoPunto` bien definidos; `Usuario.avatar` sin `enum`. | Validar avatar contra lista o mover a catálogo. |
-| DB-03 | Sin índices en `registrosemanals(usuario,semana)` ni en `apuestas`. | Índices de `registrosemanals` documentados en el DDL §3; `apuestas` sigue pendiente (el modelo no declara índices). |
+| DB-02 | ~~`Usuario.avatar` sin `enum`.~~ **Resuelto:** el modelo valida contra el catálogo `AVATARES` (verificado por T-USU-12, 2026-12-05). | — |
+| DB-03 | Sin índices en `registrosemanals(usuario,semana)` ni en `apuestas`. | **Parcial 2026-12-05:** `registrosemanals` declara el índice único parcial `conteo_dojos_unico_por_semana` y `{ apuesta: 1 }`; `apuestas` sigue sin índices. |
 | DB-04 | ~~Sin cascada al borrar usuario.~~ **Resuelto 2026-12-02:** borrado lógico (`activo: false`) que conserva el historial; se bloquea si hay deuda o apuestas pendientes. | — |
-| DB-05 | `Banco` singleton sin garantía de unicidad. | Documento con `_id` fijo (ej. `"global"`) o colección `cuentas`. |
+| DB-05 | ~~`Banco` singleton sin garantía de unicidad.~~ **Resuelto 2026-12-05:** creación por upsert con `_id` fijo; si ya hubiera varios, se usa el más antiguo. | — |
 | DB-06 | `DojoRifa.resultados.jugador` es texto libre (no referencia). | Guardar `usuarioId` además del nombre. |
-| DB-07 | Operaciones multi-documento no atómicas. | **Parcial 2026-12-02:** apuestas con reclamo atómico + `$inc` con guarda; usar `session.startTransaction()` en pagos/conteo cuando el despliegue lo permita. |
+| DB-07 | Operaciones multi-documento no atómicas. | **Mitigado 2026-12-05:** cada documento se actualiza de forma atómica (updates de *pipeline* con `$round` y filtros de saldo) y los flujos de conteo, apuestas y banco **compensan** los pasos ya aplicados si uno falla (probado con fallos inyectados). Riesgo residual: si el proceso muere entre dos pasos, la compensación no corre; las transacciones (`session.startTransaction()`) requieren replica set. |
 
 ---
 

@@ -83,4 +83,17 @@ const registroSemanalSchema = new mongoose.Schema({
   timestamps: true
 });
 
+// RN-02 a nivel de base de datos: un solo conteo con dojos > 0 por (usuario, semana).
+// Cierra la carrera "comprobar y luego insertar" entre peticiones concurrentes (T-CON-03/06).
+// Los registros antiguos sin `origen` quedan fuera del índice; la ruta los sigue revisando.
+registroSemanalSchema.index(
+  { usuario: 1, semana: 1 },
+  {
+    name: 'conteo_dojos_unico_por_semana',
+    unique: true,
+    partialFilterExpression: { origen: 'conteo', dojos: { $gt: 0 } }
+  }
+);
+registroSemanalSchema.index({ apuesta: 1 }, { sparse: true });
+
 module.exports = mongoose.model('RegistroSemanal', registroSemanalSchema);

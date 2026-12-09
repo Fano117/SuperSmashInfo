@@ -161,11 +161,14 @@ async function fetchApi<T>(endpoint: string, options?: RequestInit): Promise<T> 
   });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ message: 'Error de red' }));
+    const error: { message?: string; error?: string } = await response
+      .json()
+      .catch(() => ({ message: 'Error de red' }));
     if (response.status === 401) {
       authToken = null;
     }
-    throw new ApiError(error.message || 'Error en la peticion', response.status);
+    // Algunos módulos (highscores, rifa) responden con `error` en vez de `message`.
+    throw new ApiError(error.message || error.error || 'Error en la peticion', response.status);
   }
 
   return response.json();
@@ -473,19 +476,23 @@ export interface DojoRifa {
   nombre: string;
   resultados: DojoRifaResultado[];
   totalCosas: number;
+  clave?: string;
   fechaCreacion: string;
   createdAt?: string;
   updatedAt?: string;
 }
 
-// Guardar rifa terminada
+// Guardar rifa terminada.
+// `clave` identifica la rifa: si se envía dos veces (doble toque o reintento), el servidor devuelve
+// la ya guardada (200) en lugar de crear otra.
 export const guardarDojoRifa = (
   resultados: DojoRifaResultado[],
-  nombre?: string
+  nombre?: string,
+  clave?: string
 ): Promise<{ message: string; rifa: DojoRifa }> => {
   return fetchApi<{ message: string; rifa: DojoRifa }>('/dojo-rifa', {
     method: 'POST',
-    body: JSON.stringify({ resultados, nombre }),
+    body: JSON.stringify({ resultados, nombre, clave }),
   });
 };
 

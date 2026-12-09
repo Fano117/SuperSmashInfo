@@ -21,6 +21,11 @@ const dojoRifaSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  // Identificador generado por la app para que un doble envío no cree dos rifas (idempotencia).
+  clave: {
+    type: String,
+    default: undefined
+  },
   fechaCreacion: {
     type: Date,
     default: Date.now
@@ -28,5 +33,10 @@ const dojoRifaSchema = new mongoose.Schema({
 }, {
   timestamps: true
 });
+
+dojoRifaSchema.index(
+  { clave: 1 },
+  { unique: true, partialFilterExpression: { clave: { $type: 'string' } } }
+);
 
 module.exports = mongoose.model('DojoRifa', dojoRifaSchema);

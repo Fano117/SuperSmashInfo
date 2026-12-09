@@ -20,6 +20,7 @@ cd backend && npm install
 npm run dev      # nodemon
 npm start        # producción
 npm run seed     # datos iniciales (limpia usuarios y banco)
+npm test         # 90 pruebas de integración (mongod temporal aislado)
 
 # Mobile
 cd mobile && npm install
@@ -54,7 +55,7 @@ Reglas de registro:
 
 1. Actualiza la documentación **en el mismo cambio** (no la dejes para después).
 2. Describe **qué** cambió, **por qué**, **dónde** (archivos/endpoints) y **cómo se verificó**.
-3. Si corriges un hallazgo (`H-01`…`H-26`) o un ítem del backlog (`B-01`…`B-28`), marca su nuevo
+3. Si corriges un hallazgo (`H-01`…`H-33`) o un ítem del backlog (`B-01`…`B-28`), marca su nuevo
    estado en `docs/02-REQUISITOS.md` y `docs/04-INGENIERIA-INVERSA.md`.
 4. Si el código y la documentación se contradicen, **gana el código**: corrige la documentación.
 5. Mantén el estilo y los diagramas Mermaid existentes.
@@ -65,7 +66,9 @@ Reglas de registro:
 ### Backend
 - Modelos en `backend/src/models/*` (exportados en `models/index.js`).
 - Rutas en `backend/src/routes/*`, montadas en `routes/index.js` bajo `/api`.
-- Arranque: `backend/src/index.js` (CORS, JSON, estáticos `/uploads`, error handler).
+- Arranque: `backend/src/index.js` (env + Mongo + `listen`); la app Express (CORS, JSON, estáticos
+  `/uploads`, error handler) vive en `backend/src/app.js`.
+- Pruebas: `cd backend && npm test` (`node:test` + `mongod` temporal; nunca la base de producción).
 - Usa `async/await` + `try/catch`; valida entradas (`express-validator` ya está instalado).
 - Operaciones de saldo/contadores con **`$inc`/`findOneAndUpdate`** (atómico). Evita
   `doc.x += n; save()` en flujos concurrentes.

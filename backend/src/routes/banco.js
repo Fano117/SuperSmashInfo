@@ -1,123 +1,209 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const { Banco, Transaccion, Usuario } = require('../models');
 const requireAuth = require('../middleware/requireAuth');
+const { aNumero, esIdValido, redondear, sumaRedondeada } = require('../services/puntosService');
+const { errorInterno, esDuplicado } = require('../services/respuestas');
+
+/** Monto máximo por operación (evita errores de dedo que descuadren el banco). */
+const MAX_MONTO = 1000000;
+const MAX_DESCRIPCION = 200;
+
+/** `_id` fijo para crear el banco si no existe: dos peticiones simultáneas no pueden duplicarlo. */
+const BANCO_ID_INICIAL = new mongoose.Types.ObjectId('000000000000000000000001');
+
+/**
+ * Devuelve el banco único. Si hay varios (datos antiguos) usa el más antiguo; si no hay ninguno,
+ * lo crea con un `_id` fijo (upsert idempotente) para que no se dupliquen en accesos concurrentes.
+ */
+const obtenerBanco = async () => {
+  const existente = await Banco.findOne().sort({ createdAt: 1, _id: 1 });
+  if (existente) return existente;
+  try {
+    return await Banco.findOneAndUpdate(
+      { _id: BANCO_ID_INICIAL },
+      { $setOnInsert: { total: 0 } },
+      { upsert: true, new: true }
+    );
+  } catch (error) {
+    if (esDuplicado(error)) return Banco.findById(BANCO_ID_INICIAL);
+    throw error;
+  }
+};
+
+/** Monto válido (> 0, ≤ máximo) redondeado a centavos, o `null`. */
+const leerMonto = (crudo) => {
+  const numero = aNumero(crudo);
+  if (numero === undefined || Number.isNaN(numero) || numero <= 0 || numero > MAX_MONTO) return null;
+  const monto = redondear(numero);
+  return monto > 0 ? monto : null;
+};
+
+/** Jugador activo o respuesta de error ya enviada (`null`). */
+const jugadorActivoORespuesta = async (res, usuarioId) => {
+  if (!esIdValido(usuarioId)) {
+    res.status(400).json({ message: 'Debe seleccionar un jugador válido' });
+    return null;
+  }
+  const jugador = await Usuario.findOne({ _id: usuarioId, activo: { $ne: false } }).select('nombre deuda');
+  if (!jugador) {
+    res.status(404).json({ message: 'Jugador no encontrado o eliminado' });
+    return null;
+  }
+  return jugador;
+};
+
+/** Descripción opcional: string recortado y acotado, o `null` si es inválida. */
+const leerDescripcion = (crudo, porDefecto) => {
+  if (crudo === undefined || crudo === null || crudo === '') return porDefecto;
+  if (typeof crudo !== 'string') return null;
+  const limpia = crudo.trim();
+  if (limpia.length > MAX_DESCRIPCION) return null;
+  return limpia || porDefecto;
+};
 
 // GET /api/banco - Obtener total del banco
 router.get('/', async (req, res) => {
   try {
-    let banco = await Banco.findOne();
-    if (!banco) {
-      banco = await Banco.create({ total: 0 });
-    }
-    res.json(banco);
+    res.json(await obtenerBanco());
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    errorInterno(res, error, 'Consultar banco');
   }
 });
 
 // POST /api/banco/pago - Registrar pago (ahorro o deuda)
 router.post('/pago', requireAuth, async (req, res) => {
   try {
-    const { usuarioId, monto, descripcion, pagoDeuda } = req.body;
+    const { usuarioId, monto: montoCrudo, descripcion, pagoDeuda } = req.body;
 
-    // Determinar tipo y descripción según si es pago de deuda o ahorro
-    const tipoPago = pagoDeuda ? 'pago_deuda' : 'pago';
-    const desc = descripcion || (pagoDeuda ? 'Pago de deuda' : 'Pago de ahorro');
-
-    // Crear transaccion
-    const transaccion = new Transaccion({
-      usuario: usuarioId,
-      monto,
-      tipo: tipoPago,
-      descripcion: desc
-    });
-    await transaccion.save();
-
-    // Actualizar banco con operación atómica para evitar race conditions
-    const banco = await Banco.findOneAndUpdate(
-      {},
-      { $inc: { total: monto } },
-      { new: true, upsert: true }
-    );
-
-    // Solo reducir deuda si es pago de deuda
-    if (pagoDeuda) {
-      await Usuario.findByIdAndUpdate(
-        usuarioId,
-        { $inc: { deuda: -monto } }
-      );
-      // Asegurar que la deuda no sea negativa
-      await Usuario.updateOne(
-        { _id: usuarioId, deuda: { $lt: 0 } },
-        { $set: { deuda: 0 } }
-      );
+    const monto = leerMonto(montoCrudo);
+    if (monto === null) {
+      return res.status(400).json({ message: `Monto inválido: debe ser mayor que 0 y como máximo ${MAX_MONTO}` });
     }
 
-    res.status(201).json({
-      transaccion,
-      bancoTotal: banco.total
-    });
+    const esPagoDeuda = pagoDeuda === true || pagoDeuda === 'true';
+    const desc = leerDescripcion(descripcion, esPagoDeuda ? 'Pago de deuda' : 'Pago de ahorro');
+    if (desc === null) {
+      return res.status(400).json({ message: `La descripción debe ser texto de hasta ${MAX_DESCRIPCION} caracteres` });
+    }
+
+    const jugador = await jugadorActivoORespuesta(res, usuarioId);
+    if (!jugador) return;
+
+    const banco = await obtenerBanco();
+
+    // Pasos con compensación: banco → deuda → transacción. Si uno falla, se deshacen los previos.
+    let bancoActualizado = null;
+    let deudaAnterior = null;
+    try {
+      bancoActualizado = await Banco.findOneAndUpdate(
+        { _id: banco._id },
+        sumaRedondeada({ total: monto }),
+        { new: true }
+      );
+
+      if (esPagoDeuda) {
+        // Atómico y con suelo 0 en un solo paso (antes eran dos updates y un gasto concurrente
+        // entre ambos podía perderse).
+        const antes = await Usuario.findOneAndUpdate(
+          { _id: jugador._id },
+          [{ $set: { deuda: { $max: [0, { $round: [{ $subtract: [{ $ifNull: ['$deuda', 0] }, monto] }, 2] }] } } }],
+          { new: false }
+        );
+        deudaAnterior = antes ? antes.deuda || 0 : null;
+      }
+
+      const transaccion = await Transaccion.create({
+        usuario: jugador._id,
+        monto,
+        tipo: esPagoDeuda ? 'pago_deuda' : 'pago',
+        descripcion: desc
+      });
+
+      return res.status(201).json({ transaccion, bancoTotal: bancoActualizado.total });
+    } catch (error) {
+      if (bancoActualizado) {
+        await Banco.updateOne({ _id: banco._id }, sumaRedondeada({ total: -monto })).catch(() => {});
+      }
+      if (deudaAnterior !== null) {
+        await Usuario.updateOne({ _id: jugador._id }, { $set: { deuda: deudaAnterior } }).catch(() => {});
+      }
+      throw error;
+    }
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    errorInterno(res, error, 'Registrar pago');
   }
 });
 
 // POST /api/banco/gasto - Registrar gasto/retiro asociado a un usuario
 router.post('/gasto', requireAuth, async (req, res) => {
   try {
-    const { usuarioId, monto, descripcion } = req.body;
+    const { usuarioId, monto: montoCrudo, descripcion } = req.body;
 
     if (!usuarioId) {
       return res.status(400).json({ message: 'Debe seleccionar un usuario' });
     }
 
-    if (!monto || monto <= 0) {
+    const monto = leerMonto(montoCrudo);
+    if (monto === null) {
       return res.status(400).json({ message: 'Monto inválido' });
     }
 
-    if (!descripcion || descripcion.trim() === '') {
+    if (typeof descripcion !== 'string' || descripcion.trim() === '') {
       return res.status(400).json({ message: 'La descripción es requerida para gastos' });
     }
-
-    // Verificar que hay suficiente saldo
-    let banco = await Banco.findOne();
-    if (!banco) {
-      banco = await Banco.create({ total: 0 });
+    const desc = leerDescripcion(descripcion, '');
+    if (!desc) {
+      return res.status(400).json({ message: `La descripción debe tener como máximo ${MAX_DESCRIPCION} caracteres` });
     }
 
-    if (banco.total < monto) {
+    const jugador = await jugadorActivoORespuesta(res, usuarioId);
+    if (!jugador) return;
+
+    const banco = await obtenerBanco();
+
+    // Descuento condicional: solo si el saldo alcanza en ese instante. Dos gastos simultáneos
+    // ya no pueden dejar el banco en negativo (T-BAN-08).
+    const bancoActualizado = await Banco.findOneAndUpdate(
+      { _id: banco._id, total: { $gte: monto } },
+      sumaRedondeada({ total: -monto }),
+      { new: true }
+    );
+    if (!bancoActualizado) {
       return res.status(400).json({ message: 'Saldo insuficiente en el banco' });
     }
 
-    // Crear transaccion de retiro asociada al usuario
-    const transaccion = new Transaccion({
-      usuario: usuarioId,
-      monto,
-      tipo: 'retiro',
-      descripcion: descripcion.trim()
-    });
-    await transaccion.save();
+    let deudaSumada = false;
+    try {
+      // El gasto se suma a la deuda del jugador.
+      const resultado = await Usuario.updateOne(
+        { _id: jugador._id, activo: { $ne: false } },
+        sumaRedondeada({ deuda: monto })
+      );
+      if (resultado.matchedCount !== 1) {
+        await Banco.updateOne({ _id: banco._id }, sumaRedondeada({ total: monto }));
+        return res.status(404).json({ message: 'Jugador no encontrado o eliminado' });
+      }
+      deudaSumada = true;
 
-    // Restar del banco
-    banco = await Banco.findOneAndUpdate(
-      {},
-      { $inc: { total: -monto } },
-      { new: true }
-    );
+      const transaccion = await Transaccion.create({
+        usuario: jugador._id,
+        monto,
+        tipo: 'retiro',
+        descripcion: desc
+      });
 
-    // Aumentar deuda del usuario (el gasto se le suma a su deuda)
-    await Usuario.findByIdAndUpdate(
-      usuarioId,
-      { $inc: { deuda: monto } }
-    );
-
-    res.status(201).json({
-      transaccion,
-      bancoTotal: banco.total
-    });
+      return res.status(201).json({ transaccion, bancoTotal: bancoActualizado.total });
+    } catch (error) {
+      await Banco.updateOne({ _id: banco._id }, sumaRedondeada({ total: monto })).catch(() => {});
+      if (deudaSumada) {
+        await Usuario.updateOne({ _id: jugador._id }, sumaRedondeada({ deuda: -monto })).catch(() => {});
+      }
+      throw error;
+    }
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    errorInterno(res, error, 'Registrar gasto');
   }
 });
 
@@ -130,7 +216,7 @@ router.get('/historial', async (req, res) => {
       .limit(50);
     res.json(transacciones);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    errorInterno(res, error, 'Historial del banco');
   }
 });
 
@@ -140,7 +226,7 @@ router.get('/usuarios', async (req, res) => {
     const usuarios = await Usuario.find({ activo: { $ne: false } }).select('nombre deuda');
     res.json(usuarios);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    errorInterno(res, error, 'Deudas por jugador');
   }
 });
 

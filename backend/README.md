@@ -37,6 +37,19 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 > Sin `APP_PASSWORD` y `AUTH_SECRET`, las rutas protegidas responden `503` y la app no podrá
 > guardar conteos, pagos ni apuestas.
 
+> Opcional: `DOJO_TIMEZONE` (por defecto `America/Mexico_City`) fija la zona horaria con la que se
+> calcula la semana del Dojo.
+
+## 🧪 Pruebas
+
+```bash
+npm test
+```
+
+Lanza un `mongod` temporal en un puerto libre (necesita MongoDB instalado), crea una base aislada y la
+borra al terminar; **no usa `.env` ni la base de producción**. Para usar otro Mongo:
+`TEST_MONGODB_URI=mongodb://127.0.0.1:27017 npm test`. Detalle en `docs/07-PLAN-PRUEBAS.md`.
+
 ## 🗄️ Base de Datos
 
 ### Inicializar usuarios y banco

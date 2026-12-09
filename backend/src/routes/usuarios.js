@@ -6,16 +6,23 @@ const path = require('path');
 const fs = require('fs');
 const { Usuario, RegistroSemanal, Apuesta } = require('../models');
 const requireAuth = require('../middleware/requireAuth');
-const { leerPuntos, incrementosNoNulos } = require('../services/puntosService');
+const {
+  leerPuntos,
+  incrementosNoNulos,
+  sumaRedondeada,
+  filtroSaldoSuficiente,
+} = require('../services/puntosService');
 
 // Los jugadores "eliminados" son borrado lógico (activo: false): no se listan
 // pero su historial sigue resolviendo referencias.
 const SOLO_ACTIVOS = { activo: { $ne: false } };
 
 // Mantener en memoria: la foto se persiste en MongoDB (disco efímero en producción).
+const MAX_FOTO_BYTES = 5 * 1024 * 1024;
+
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB máximo
+  limits: { fileSize: MAX_FOTO_BYTES, files: 1 }, // 5MB máximo
   fileFilter: (req, file, cb) => {
     const allowedTypes = /jpeg|jpg|png|gif|webp/;
     const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
@@ -23,10 +30,27 @@ const upload = multer({
     if (extname && mimetype) {
       cb(null, true);
     } else {
-      cb(new Error('Solo se permiten imágenes (jpeg, jpg, png, gif, webp)'));
+      const error = new Error('Solo se permiten imágenes (jpeg, jpg, png, gif, webp)');
+      error.status = 400;
+      cb(error);
     }
   }
 });
+
+/**
+ * Ejecuta multer y traduce sus errores a 400/413 (antes llegaban al manejador global como 500).
+ */
+const recibirFoto = (req, res, next) => {
+  upload.single('foto')(req, res, (error) => {
+    if (!error) return next();
+    if (error instanceof multer.MulterError) {
+      const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      const message = status === 413 ? 'La foto supera el máximo de 5 MB' : 'Archivo de foto inválido';
+      return res.status(status).json({ message });
+    }
+    return res.status(error.status || 400).json({ message: error.message });
+  });
+};
 
 /** Ruta absoluta de una foto antigua guardada en disco (formato `/uploads/avatars/...`). */
 const rutaFotoLegacy = (fotoUrl) => {
@@ -88,12 +112,19 @@ router.post('/', requireAuth, async (req, res) => {
       archivado.chescos = 0;
       archivado.deuda = 0;
       archivado.avatar = req.body.avatar || 'mario';
+      archivado.fotoData = undefined;
+      archivado.fotoMime = undefined;
       archivado.fotoUrl = null;
       await archivado.save();
       return res.status(201).json(archivado);
     }
 
-    const usuario = new Usuario({ ...req.body, nombre, activo: true });
+    // Solo nombre y avatar: los puntos, la deuda y el estado nunca vienen del cliente (T-USU-03).
+    const usuario = new Usuario({
+      nombre,
+      ...(req.body.avatar !== undefined && { avatar: req.body.avatar }),
+      activo: true,
+    });
     const nuevoUsuario = await usuario.save();
     res.status(201).json(nuevoUsuario);
   } catch (error) {
@@ -138,7 +169,7 @@ router.put('/:id/puntos', requireAuth, async (req, res) => {
       return res.status(400).json({ message: 'Identificador inválido' });
     }
 
-    const { valores, error } = leerPuntos(req.body);
+    const { valores, error } = leerPuntos(req.body, { permitirNegativos: true });
     if (error) {
       return res.status(400).json({ message: error });
     }
@@ -148,15 +179,20 @@ router.put('/:id/puntos', requireAuth, async (req, res) => {
       return res.status(400).json({ message: 'No hay puntos que actualizar' });
     }
 
-    // $inc atómico: no pisa movimientos concurrentes (p. ej. una apuesta al resolverse).
-    const usuario = await Usuario.findByIdAndUpdate(
-      req.params.id,
-      { $inc: incrementos },
+    // Update atómico y condicionado: no pisa movimientos concurrentes (p. ej. una apuesta al
+    // resolverse) y un ajuste negativo nunca deja al jugador por debajo de 0.
+    const usuario = await Usuario.findOneAndUpdate(
+      { _id: req.params.id, activo: { $ne: false }, ...filtroSaldoSuficiente(incrementos) },
+      sumaRedondeada(incrementos),
       { new: true }
     );
 
     if (!usuario) {
-      return res.status(404).json({ message: 'Usuario no encontrado' });
+      const existe = await Usuario.exists({ _id: req.params.id, activo: { $ne: false } });
+      if (!existe) {
+        return res.status(404).json({ message: 'Usuario no encontrado' });
+      }
+      return res.status(409).json({ message: 'El ajuste dejaría al jugador con puntos negativos' });
     }
 
     res.json(usuario);
@@ -258,7 +294,7 @@ router.get('/:id/foto', async (req, res) => {
 });
 
 // POST /api/usuarios/:id/foto - Subir foto de perfil
-router.post('/:id/foto', requireAuth, upload.single('foto'), async (req, res) => {
+router.post('/:id/foto', requireAuth, recibirFoto, async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ message: 'No se envió ninguna foto' });

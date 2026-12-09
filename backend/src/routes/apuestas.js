@@ -1,10 +1,16 @@
 const express = require('express');
-const mongoose = require('mongoose');
 const router = express.Router();
 const { Apuesta, Usuario, RegistroSemanal } = require('../models');
 const requireAuth = require('../middleware/requireAuth');
-const { etiquetaSemana } = require('../services/semanaService');
-const { redondear } = require('../services/puntosService');
+const { etiquetaSemanaDojo } = require('../services/semanaService');
+const {
+  redondear,
+  esIdValido,
+  aNumero,
+  MAX_VALOR_PUNTOS,
+  sumaRedondeada,
+} = require('../services/puntosService');
+const { errorInterno } = require('../services/respuestas');
 
 const TIPOS_PUNTO = ['dojos', 'pendejos', 'mimidos', 'castitontos', 'chescos'];
 
@@ -32,7 +38,7 @@ router.get('/', async (req, res) => {
       .sort({ createdAt: -1 });
     res.json(apuestas);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    errorInterno(res, error, 'Listar apuestas');
   }
 });
 
@@ -47,7 +53,7 @@ router.get('/historial', async (req, res) => {
       .limit(20);
     res.json(apuestas);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    errorInterno(res, error, 'Historial de apuestas');
   }
 });
 
@@ -60,11 +66,11 @@ router.post('/', requireAuth, async (req, res) => {
       return res.status(400).json({ message: 'La apuesta necesita al menos 2 participantes' });
     }
 
-    if (!participantes.every((id) => mongoose.isValidObjectId(id))) {
+    if (!participantes.every((id) => esIdValido(id))) {
       return res.status(400).json({ message: 'Hay un participante inválido' });
     }
 
-    const idsUnicos = [...new Set(participantes.map((id) => id.toString()))];
+    const idsUnicos = [...new Set(participantes.map((id) => id.toString().toLowerCase()))];
     if (idsUnicos.length !== participantes.length) {
       return res.status(400).json({ message: 'No se puede repetir un participante' });
     }
@@ -73,9 +79,12 @@ router.post('/', requireAuth, async (req, res) => {
       return res.status(400).json({ message: 'Tipo de punto inválido' });
     }
 
-    const monto = Number(cantidad);
-    if (!Number.isFinite(monto) || monto <= 0) {
+    const monto = aNumero(cantidad);
+    if (monto === undefined || Number.isNaN(monto) || monto <= 0) {
       return res.status(400).json({ message: 'La cantidad debe ser mayor que 0' });
+    }
+    if (monto > MAX_VALOR_PUNTOS) {
+      return res.status(400).json({ message: `La cantidad no puede superar ${MAX_VALOR_PUNTOS}` });
     }
     const montoRedondeado = redondear(monto);
     if (montoRedondeado <= 0) {
@@ -103,7 +112,7 @@ router.post('/', requireAuth, async (req, res) => {
       participantes: idsUnicos,
       tipoPunto,
       cantidad: montoRedondeado,
-      semana: etiquetaSemana(),
+      semana: etiquetaSemanaDojo(),
       estado: 'pendiente'
     });
 
@@ -114,7 +123,7 @@ router.post('/', requireAuth, async (req, res) => {
 
     res.status(201).json(apuestaPopulada);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    errorInterno(res, error, 'Crear apuesta');
   }
 });
 
@@ -123,16 +132,17 @@ router.post('/:id/resolver', requireAuth, async (req, res) => {
   try {
     const { ganadorId } = req.body;
 
-    if (!mongoose.isValidObjectId(req.params.id) || !mongoose.isValidObjectId(ganadorId)) {
+    if (!esIdValido(req.params.id) || !esIdValido(ganadorId)) {
       return res.status(400).json({ message: 'Identificador inválido' });
     }
+    const elegido = String(ganadorId).toLowerCase();
 
     // Reclamo atómico: solo una petición puede pasar la apuesta a "resuelta".
     // Es lo que impide que se dupliquen los puntos con dobles toques o reintentos.
     // El elegido debe ser participante: se exige en el mismo filtro del reclamo.
     const apuesta = await Apuesta.findOneAndUpdate(
-      { _id: req.params.id, estado: 'pendiente', participantes: ganadorId },
-      { $set: { estado: 'resuelta', ganador: ganadorId, resueltaEn: new Date() } },
+      { _id: req.params.id, estado: 'pendiente', participantes: elegido },
+      { $set: { estado: 'resuelta', ganador: elegido, resueltaEn: new Date() } },
       { new: true }
     );
 
@@ -150,7 +160,7 @@ router.post('/:id/resolver', requireAuth, async (req, res) => {
     const cantidad = apuesta.cantidad;
     const tipoPunto = apuesta.tipoPunto;
     const esPuntoBueno = tipoPunto === 'dojos';
-    const otros = apuesta.participantes.filter((p) => p.toString() !== ganadorId);
+    const otros = apuesta.participantes.filter((p) => p.toString() !== elegido);
 
     // Con dojos el elegido es el GANADOR; con pendejos/mimidos/castitontos/chescos es el
     // PERDEDOR. En ambos casos el elegido recibe lo aportado por el resto y cada uno de
@@ -158,21 +168,27 @@ router.post('/:id/resolver', requireAuth, async (req, res) => {
     // Ej.: 4 × 0.5 → elegido +1.5, cada uno de los otros 3 −0.5 (suma 0).
     const premio = redondear(cantidad * otros.length);
 
-    // Debitar a los demás con guarda de saldo, usando $inc atómico: nadie queda en negativo.
-    // Si algo falla, se devuelven los débitos ya aplicados y la apuesta sigue pendiente.
+    // Compensación: si cualquier paso falla, se devuelven los puntos movidos, se borra el
+    // historial parcial y la apuesta vuelve a "pendiente". Nada queda a medias (T-APU-10).
     const debitados = [];
+    let acreditado = false;
     const revertirResolucion = async () => {
       for (const id of debitados) {
-        await Usuario.updateOne({ _id: id }, { $inc: { [tipoPunto]: cantidad } });
+        await Usuario.updateOne({ _id: id }, sumaRedondeada({ [tipoPunto]: cantidad }));
       }
+      if (acreditado) {
+        await Usuario.updateOne({ _id: elegido }, sumaRedondeada({ [tipoPunto]: -premio }));
+      }
+      await RegistroSemanal.deleteMany({ apuesta: apuesta._id });
       await devolverAPendiente(apuesta._id);
     };
 
     try {
+      // Debitar a los demás con guarda de saldo: nadie queda en negativo.
       for (const otroId of otros) {
         const debitado = await Usuario.findOneAndUpdate(
           { _id: otroId, [tipoPunto]: { $gte: cantidad } },
-          { $inc: { [tipoPunto]: -cantidad } },
+          sumaRedondeada({ [tipoPunto]: -cantidad }),
           { new: true }
         );
 
@@ -191,27 +207,25 @@ router.post('/:id/resolver', requireAuth, async (req, res) => {
       }
 
       // Acreditar al elegido con lo aportado por el resto.
-      await Usuario.updateOne({ _id: ganadorId }, { $inc: { [tipoPunto]: premio } });
-    } catch (errorPuntos) {
-      await revertirResolucion();
-      throw errorPuntos;
-    }
+      await Usuario.updateOne({ _id: elegido }, sumaRedondeada({ [tipoPunto]: premio }));
+      acreditado = true;
 
-    // Movimientos de la apuesta: un registro por participante, con su rol.
-    const movimientos = apuesta.participantes.map((participante) => {
-      const esElegido = participante.toString() === ganadorId;
-      return {
-        usuario: participante,
-        delta: esElegido ? premio : -cantidad,
-        rol: esElegido === esPuntoBueno ? 'ganador' : 'perdedor'
-      };
-    });
+      // Movimientos de la apuesta: un registro por participante, con su rol.
+      const movimientos = apuesta.participantes.map((participante) => {
+        const esElegido = participante.toString() === elegido;
+        return {
+          usuario: participante,
+          delta: esElegido ? premio : -cantidad,
+          rol: esElegido === esPuntoBueno ? 'ganador' : 'perdedor'
+        };
+      });
 
-    // Se registran en el historial semanal como "apuesta" para no confundirlos con el conteo normal.
-    try {
+      // Se registran en el historial semanal como "apuesta" para no confundirlos con el conteo
+      // normal. Forman parte de la contabilidad (Σ registros = puntos), así que si fallan se
+      // revierte la apuesta completa.
       await RegistroSemanal.insertMany(
         movimientos.map((movimiento) => {
-          const esElegido = movimiento.usuario.toString() === ganadorId;
+          const esElegido = movimiento.usuario.toString() === elegido;
           let detalle;
           if (esPuntoBueno) {
             detalle = esElegido
@@ -225,7 +239,7 @@ router.post('/:id/resolver', requireAuth, async (req, res) => {
 
           return {
             usuario: movimiento.usuario,
-            semana: apuesta.semana || etiquetaSemana(),
+            semana: apuesta.semana || etiquetaSemanaDojo(),
             origen: 'apuesta',
             apuesta: apuesta._id,
             rol: movimiento.rol,
@@ -234,13 +248,14 @@ router.post('/:id/resolver', requireAuth, async (req, res) => {
           };
         })
       );
-    } catch (errorHistorial) {
-      // El historial es auxiliar: no se revierte una apuesta ya pagada por esto.
-      console.error('No se pudo registrar la apuesta en el historial:', errorHistorial.message);
-    }
 
-    apuesta.cambios = movimientos;
-    await apuesta.save();
+      await Apuesta.updateOne({ _id: apuesta._id }, { $set: { cambios: movimientos } });
+    } catch (errorResolucion) {
+      await revertirResolucion().catch((e) =>
+        console.error('No se pudo revertir la apuesta', String(apuesta._id), e.message)
+      );
+      throw errorResolucion;
+    }
 
     const apuestaResuelta = await Apuesta.findById(apuesta._id)
       .populate('participantes', 'nombre')
@@ -249,14 +264,14 @@ router.post('/:id/resolver', requireAuth, async (req, res) => {
 
     res.json(apuestaResuelta);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    errorInterno(res, error, 'Resolver apuesta');
   }
 });
 
 // DELETE /api/apuestas/:id - Cancelar apuesta
 router.delete('/:id', requireAuth, async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
+    if (!esIdValido(req.params.id)) {
       return res.status(400).json({ message: 'Identificador inválido' });
     }
 
@@ -277,7 +292,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
 
     res.json({ message: 'Apuesta cancelada' });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    errorInterno(res, error, 'Cancelar apuesta');
   }
 });
 

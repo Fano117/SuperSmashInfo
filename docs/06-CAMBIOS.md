@@ -7,6 +7,75 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-08 — Documentación al estado actual y decisión de abono excedente
+
+**Tipo:** documentación
+**Motivo:** dejar la documentación alineada con el código tras la verificación del 2026-12-05.
+
+| Archivo | Qué cambió |
+|---|---|
+| `docs/01-SRS.md`, `docs/02-REQUISITOS.md` | RN-05: un abono mayor que la deuda suma el monto completo al banco; el excedente es **ahorro** (decisión del usuario). |
+| `docs/05-API.md`, `docs/07-PLAN-PRUEBAS.md`, `backend/test/banco.test.js` | T-BAN-03 pasa de "pendiente de decisión" a regla fijada. |
+| `docs/04-INGENIERIA-INVERSA.md` | Árbol de archivos con `app.js`, `puntosService.js`, `respuestas.js` y `test/`; guía "cambiar la regla de puntos" actualizada. |
+| `docs/README.md`, `README.md`, `AGENTS.md` | Índice con `07`, estado actual, `npm test` y rango de hallazgos `H-01…H-33`. |
+
+### Verificación
+
+```text
+cd backend && npm test        → ver PRUEBAS.md A-16 (re-ejecutado el 2026-12-08)
+cd mobile && npx tsc --noEmit → sin errores
+Sin cambios de comportamiento: solo documentación y el título de T-BAN-03.
+```
+
+---
+
+## 2026-12-05 — Verificación funcional completa y arreglo de la build de EAS
+
+**Tipo:** pruebas + correcciones (backend, app) + build
+**Motivo:** la build del APK fallaba en `minifyReleaseWithR8` y se pidió una verificación completa
+de la app. Detalle de cada hallazgo, causa y riesgo residual: [`07-PLAN-PRUEBAS.md`](./07-PLAN-PRUEBAS.md) §6.
+
+### Cambios
+
+| # | Qué | Archivos | Prueba |
+|---|---|---|---|
+| 1 | **Build EAS:** se quita `expo-av` (sin uso; incompatible con SDK 58 → clases faltantes en R8). | `mobile/package.json`, `package-lock.json` | `expo-doctor` 20/20 |
+| 2 | Suite de pruebas `npm test` (`node:test` + `mongod` temporal aislado, 90 pruebas, 10 invariantes). | `backend/test/**`, `backend/package.json` | — |
+| 3 | La app Express se separa del arranque para poder probarla; se quita la IP LAN fija del log. | `backend/src/app.js` (nuevo), `src/index.js` | todas |
+| 4 | Conteo: índice único parcial `conteo_dojos_unico_por_semana`, jugador repetido en lote → 400, conflicto → 409, compensación si falla a medias, valores 0…1000 y no todo ceros. | `routes/conteoSemanal.js`, `models/RegistroSemanal.js`, `services/puntosService.js` | T-CON-03…07, 17, 18 |
+| 5 | Edición histórica con concurrencia optimista (409), sin segundo conteo en la semana y sin saldo negativo. | `routes/conteoSemanal.js` | T-CON-08…12b |
+| 6 | Semana: rango 1–53, forma canónica (`S01` → `S1`) y zona horaria del Dojo (`DOJO_TIMEZONE`, por defecto `America/Mexico_City`). | `services/semanaService.js` | T-CON-13…16 |
+| 7 | Apuestas: sumas redondeadas a 2 decimales, cantidad ≤ 1000, rollback completo ante cualquier fallo → 500. | `routes/apuestas.js` | T-APU-09, 10a/b |
+| 8 | Banco: singleton con `_id` fijo, gasto condicional (nunca negativo), deuda con suelo 0 atómico, validación antes de escribir y compensación. | `routes/banco.js` | T-BAN-04…11 |
+| 9 | Highscores: `$max` atómico con reintento, validaciones 400/404. | `routes/highscores.js` | T-HSC-02…05 |
+| 10 | Rifa: validación de resultados, cosa repetida → 400, `clave` de idempotencia (201/200), DELETE 404. | `routes/dojoRifa.js`, `models/DojoRifa.js` | T-RIF-02…04 |
+| 11 | Usuarios: alta solo con `nombre`/`avatar`, `/puntos` sin saldo negativo (409), fotos 413/400. | `routes/usuarios.js` | T-USU-03, 05, 11 |
+| 12 | Errores 500 genéricos (`detalle` solo en desarrollo). | `services/respuestas.js` (nuevo) | — |
+| 13 | App: conteo con bloqueo de doble toque y aviso si cambia la semana; banco con `allSettled` (solo reintenta los fallidos) y reparto en centavos; rifa con clave de idempotencia; mensajes del servidor visibles. | `app/(tabs)/conteo.tsx`, `banco.tsx`, `dojo.tsx`, `services/api.ts`, `utils/dinero.ts` (nuevo) | T-BAN-12; T-UI ⬜ |
+| 14 | Documentación: `03` (índices, DDL, DB-02/03/05/07), `04` (H-06/08/14/17/18/19 y H-27…H-33), `02` (B-08/12/21/22), `01` (RN-01), `05` (contrato nuevo y nota H-04 de `resumen` corregida), `07` nuevo. | `docs/` | — |
+
+### Verificación
+
+```text
+Fase roja (antes de corregir): 36/90 pruebas fallando (ver 07-PLAN-PRUEBAS §6).
+cd backend && npm test        → 90/90 ✅ en 3 ejecuciones seguidas, 0 omitidas
+cd mobile && npx tsc --noEmit → sin errores
+npx expo export --platform web → OK
+npx expo-doctor               → 20/20 checks passed
+npx expo install --check      → dependencias al día
+npm run lint                  → 83 errores, idénticos a la línea base 5e6edd4 (0 nuevos)
+```
+
+> **No verificado:** la build release de Android no se pudo completar en local (Windows, límite de
+> 260 caracteres de ruta en CMake/ninja), así que R8 se verifica en EAS (PR-79 ⬜). Las pruebas de
+> interfaz T-UI-01…07 requieren dispositivo (⬜ en `PRUEBAS.md`).
+> **Antes de desplegar el backend:** comprobar que producción no tenga conteos duplicados por semana
+> (consulta en `03-BASE-DE-DATOS.md` §2.2); si los hay, el índice único no se creará.
+> **Decisión (2026-12-05):** un abono mayor que la deuda suma el monto completo al banco; el excedente
+> cuenta como ahorro y la deuda queda en 0 (RN-05, T-BAN-03).
+
+---
+
 ## 2026-12-04 — Revisión y actualización de la documentación
 
 **Tipo:** documentación

@@ -63,6 +63,15 @@ interface Resultado {
   timestamp: number;
 }
 
+/** Clave determinista (`rifa-<hash>-<n>`) a partir de los ids de los resultados. */
+function claveDeRifa(ids: string[]): string {
+  let hash = 5381;
+  for (const caracter of [...ids].sort().join('|')) {
+    hash = ((hash * 33) ^ caracter.charCodeAt(0)) >>> 0;
+  }
+  return `rifa-${hash.toString(16)}-${ids.length}`;
+}
+
 export default function DojoScreen() {
   const { usuarios } = useApp();
 
@@ -93,6 +102,7 @@ export default function DojoScreen() {
 
   // Estados para backend
   const [guardando, setGuardando] = useState(false);
+  const guardandoRef = useRef(false);
   const [cargandoUltima, setCargandoUltima] = useState(false);
   const [ultimaRifa, setUltimaRifa] = useState<DojoRifa | null>(null);
 
@@ -322,12 +332,16 @@ export default function DojoScreen() {
         {
           text: 'Guardar',
           onPress: async () => {
+            if (guardandoRef.current) return;
+            guardandoRef.current = true;
             setGuardando(true);
             try {
               const resultadosParaGuardar = resultados.map(r => ({
                 cosa: r.cosa,
                 jugador: r.jugador,
               }));
+              // Clave estable para este conjunto de resultados: un doble envío no duplica la rifa.
+              const clave = claveDeRifa(resultados.map((r) => r.id));
 
               const fecha = new Date().toLocaleDateString('es-MX', {
                 day: '2-digit',
@@ -335,17 +349,21 @@ export default function DojoScreen() {
                 year: 'numeric',
               });
 
-              await guardarDojoRifa(resultadosParaGuardar, `Rifa del Dojo - ${fecha}`);
-
-              Alert.alert(
-                '¡Guardado!',
-                'La rifa ha sido guardada exitosamente en el servidor.',
-                [{ text: 'OK' }]
+              const respuesta = await guardarDojoRifa(
+                resultadosParaGuardar,
+                `Rifa del Dojo - ${fecha}`,
+                clave
               );
+
+              Alert.alert('¡Guardado!', respuesta.message, [{ text: 'OK' }]);
             } catch (error) {
               console.error('Error al guardar rifa:', error);
-              Alert.alert('Error', 'No se pudo guardar la rifa. Verifica tu conexion.');
+              Alert.alert(
+                'Error',
+                error instanceof Error ? error.message : 'No se pudo guardar la rifa. Verifica tu conexion.'
+              );
             } finally {
+              guardandoRef.current = false;
               setGuardando(false);
             }
           },

@@ -167,6 +167,7 @@ npm run web        # Correr en web
 cd backend
 npm run dev        # Servidor con nodemon
 npm start          # Servidor producción
+npm test           # 90 pruebas de integración (mongod temporal, no toca producción)
 ```
 
 ## Documentación
@@ -180,6 +181,7 @@ está en la carpeta [`docs/`](./docs/README.md):
 - [`docs/04-INGENIERIA-INVERSA.md`](./docs/04-INGENIERIA-INVERSA.md) — Arquitectura, flujos y deuda técnica.
 - [`docs/05-API.md`](./docs/05-API.md) — Referencia de endpoints de la API REST.
 - [`docs/06-CAMBIOS.md`](./docs/06-CAMBIOS.md) — Bitácora de cambios verificados.
+- [`docs/07-PLAN-PRUEBAS.md`](./docs/07-PLAN-PRUEBAS.md) — Plan de pruebas, invariantes y hallazgos QA.
 - [`PRUEBAS.md`](./PRUEBAS.md) — Estado de las pruebas: verificadas y pendientes.
 - [`AGENTS.md`](./AGENTS.md) — Reglas permanentes del proyecto para agentes.
 

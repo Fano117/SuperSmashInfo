@@ -2,6 +2,18 @@ const express = require('express');
 const router = express.Router();
 const { Highscore, Usuario } = require('../models');
 const requireAuth = require('../middleware/requireAuth');
+const { esIdValido } = require('../services/puntosService');
+const { esDuplicado } = require('../services/respuestas');
+
+const JUEGOS = ['flappy-yoshi', 'snake', 'tetris', 'pacman'];
+const MAX_PUNTUACION = 1000000000;
+
+/** Las respuestas de este módulo usan `error` (contrato histórico) además de `message`. */
+const fallo = (res, status, texto) => res.status(status).json({ error: texto, message: texto });
+const falloInterno = (res, error) => {
+  console.error('Highscores:', error);
+  return fallo(res, 500, 'Error interno del servidor');
+};
 
 // IMPORTANTE: Las rutas más específicas deben ir primero
 
@@ -9,6 +21,7 @@ const requireAuth = require('../middleware/requireAuth');
 router.get('/:juego/global', async (req, res) => {
   try {
     const { juego } = req.params;
+    if (!JUEGOS.includes(juego)) return fallo(res, 400, 'Juego no valido');
 
     const highscore = await Highscore.findOne({ juego })
       .populate('usuario', 'nombre avatar fotoUrl')
@@ -20,7 +33,7 @@ router.get('/:juego/global', async (req, res) => {
 
     res.json(highscore);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    falloInterno(res, error);
   }
 });
 
@@ -28,6 +41,8 @@ router.get('/:juego/global', async (req, res) => {
 router.get('/:juego/usuario/:usuarioId', async (req, res) => {
   try {
     const { juego, usuarioId } = req.params;
+    if (!JUEGOS.includes(juego)) return fallo(res, 400, 'Juego no valido');
+    if (!esIdValido(usuarioId)) return fallo(res, 400, 'Usuario no valido');
 
     const highscore = await Highscore.findOne({ juego, usuario: usuarioId })
       .populate('usuario', 'nombre avatar fotoUrl');
@@ -38,7 +53,7 @@ router.get('/:juego/usuario/:usuarioId', async (req, res) => {
 
     res.json(highscore);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    falloInterno(res, error);
   }
 });
 
@@ -46,10 +61,9 @@ router.get('/:juego/usuario/:usuarioId', async (req, res) => {
 router.get('/:juego', async (req, res) => {
   try {
     const { juego } = req.params;
-    const juegosValidos = ['flappy-yoshi', 'snake', 'tetris', 'pacman'];
 
-    if (!juegosValidos.includes(juego)) {
-      return res.status(400).json({ error: 'Juego no valido' });
+    if (!JUEGOS.includes(juego)) {
+      return fallo(res, 400, 'Juego no valido');
     }
 
     const highscores = await Highscore.find({ juego })
@@ -59,42 +73,55 @@ router.get('/:juego', async (req, res) => {
 
     res.json(highscores);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    falloInterno(res, error);
   }
 });
+
+/**
+ * Guarda el récord solo si es mayor, en un único paso atómico (`$max` + upsert).
+ * Si dos primeras partidas llegan a la vez, una crea el documento y la otra, al chocar con el
+ * índice único `(juego, usuario)`, reintenta y aplica `$max` sobre el ya creado (T-HSC-02).
+ */
+const guardarMaximo = async (juego, usuarioId, puntuacion) => {
+  const operacion = () =>
+    Highscore.findOneAndUpdate(
+      { juego, usuario: usuarioId },
+      { $max: { puntuacion }, $setOnInsert: { juego, usuario: usuarioId } },
+      { upsert: true, new: true }
+    );
+  try {
+    return await operacion();
+  } catch (error) {
+    if (esDuplicado(error)) return operacion();
+    throw error;
+  }
+};
 
 // Guardar o actualizar highscore
 router.post('/', requireAuth, async (req, res) => {
   try {
     const { juego, usuarioId, puntuacion } = req.body;
 
-    if (!juego || !usuarioId || puntuacion === undefined) {
-      return res.status(400).json({ error: 'Faltan campos requeridos' });
+    if (!juego || !usuarioId || puntuacion === undefined || puntuacion === null) {
+      return fallo(res, 400, 'Faltan campos requeridos');
+    }
+    if (!JUEGOS.includes(juego)) {
+      return fallo(res, 400, 'Juego no valido');
+    }
+    if (!esIdValido(usuarioId)) {
+      return fallo(res, 400, 'Usuario no valido');
+    }
+    if (!Number.isInteger(puntuacion) || puntuacion < 0 || puntuacion > MAX_PUNTUACION) {
+      return fallo(res, 400, 'La puntuación debe ser un entero mayor o igual a 0');
     }
 
-    // Verificar que el usuario existe
-    const usuario = await Usuario.findById(usuarioId);
+    // Verificar que el usuario existe y sigue activo
+    const usuario = await Usuario.findOne({ _id: usuarioId, activo: { $ne: false } }).select('_id');
     if (!usuario) {
-      return res.status(404).json({ error: 'Usuario no encontrado' });
+      return fallo(res, 404, 'Usuario no encontrado');
     }
 
-    // Buscar highscore existente
-    let highscore = await Highscore.findOne({ juego, usuario: usuarioId });
-
-    if (highscore) {
-      // Solo actualizar si la nueva puntuacion es mayor
-      if (puntuacion > highscore.puntuacion) {
-        highscore.puntuacion = puntuacion;
-        await highscore.save();
-      }
-    } else {
-      // Crear nuevo highscore
-      highscore = await Highscore.create({
-        juego,
-        usuario: usuarioId,
-        puntuacion
-      });
-    }
+    const highscore = await guardarMaximo(juego, usuario._id, puntuacion);
 
     // Retornar el highscore actualizado con datos del usuario
     const resultado = await Highscore.findById(highscore._id)
@@ -102,17 +129,16 @@ router.post('/', requireAuth, async (req, res) => {
 
     res.json(resultado);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    falloInterno(res, error);
   }
 });
 
 // Obtener todos los highscores de todos los juegos (resumen)
 router.get('/', async (req, res) => {
   try {
-    const juegos = ['flappy-yoshi', 'snake', 'tetris', 'pacman'];
     const resumen = {};
 
-    for (const juego of juegos) {
+    for (const juego of JUEGOS) {
       const top = await Highscore.findOne({ juego })
         .populate('usuario', 'nombre avatar fotoUrl')
         .sort({ puntuacion: -1 });
@@ -122,7 +148,7 @@ router.get('/', async (req, res) => {
 
     res.json(resumen);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    falloInterno(res, error);
   }
 });
 

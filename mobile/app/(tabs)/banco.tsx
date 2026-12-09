@@ -16,6 +16,24 @@ import PasswordModal from '@/components/PasswordModal';
 import { Transaccion } from '@/types';
 import * as api from '@/services/api';
 import Avatar8Bit from '@/components/Avatar8Bit';
+import { dividirMonto, leerMonto } from '@/utils/dinero';
+
+/** Nombres de los jugadores cuyas operaciones fallaron, con el primer motivo. */
+function resumirFallos(
+  resultados: PromiseSettledResult<unknown>[],
+  ids: string[],
+  nombrePorId: (id: string) => string
+): { fallidos: string[]; motivo: string } {
+  const fallidos: string[] = [];
+  let motivo = '';
+  resultados.forEach((r, i) => {
+    if (r.status === 'rejected') {
+      fallidos.push(ids[i]);
+      if (!motivo) motivo = r.reason instanceof Error ? r.reason.message : 'Error de red';
+    }
+  });
+  return { fallidos: fallidos.map(nombrePorId), motivo };
+}
 
 // Colores auténticos de Yoshi's House - Super Mario World SNES
 const YoshiHouseColors = {
@@ -162,6 +180,10 @@ export default function BancoScreen() {
   const [showPasswordModalGasto, setShowPasswordModalGasto] = useState(false);
   const [procesandoGasto, setProcesandoGasto] = useState(false);
   const [usuariosGastoIds, setUsuariosGastoIds] = useState<string[]>([]);
+  // Candados síncronos: el estado de React no se actualiza a tiempo ante un doble toque.
+  const pagoEnCurso = useRef(false);
+  const gastoEnCurso = useRef(false);
+  const nombreJugador = (id: string) => usuarios.find((u) => u._id === id)?.nombre ?? 'Jugador';
 
   useEffect(() => {
     cargarDatos();
@@ -185,7 +207,7 @@ export default function BancoScreen() {
       return;
     }
 
-    const montoNum = parseFloat(monto);
+    const montoNum = leerMonto(monto);
     if (isNaN(montoNum) || montoNum <= 0) {
       Alert.alert('Yoshi?', 'Monto invalido');
       return;
@@ -197,27 +219,43 @@ export default function BancoScreen() {
 
   const handlePagoConfirmado = async () => {
     if (usuariosSeleccionados.length === 0 || !monto) return;
+    if (pagoEnCurso.current) return;
+    pagoEnCurso.current = true;
 
-    const montoNum = parseFloat(monto);
+    const montoNum = leerMonto(monto);
+    const ids = [...usuariosSeleccionados];
+    const tipoPago = esPagoDeuda ? 'Pago de deuda' : 'Pago de ahorro';
 
     setProcesando(true);
     try {
-      // Registrar pago para cada usuario seleccionado
-      const promesasPago = usuariosSeleccionados.map(usuarioId =>
-        api.registrarPago(usuarioId, montoNum, descripcion || undefined, esPagoDeuda)
+      // Cada pago es independiente: si alguno falla, los demás ya quedaron registrados y NO se
+      // deben reenviar. Por eso se deja seleccionados solo a los que fallaron (evita duplicar).
+      const resultados = await Promise.allSettled(
+        ids.map((usuarioId) =>
+          api.registrarPago(usuarioId, montoNum, descripcion || undefined, esPagoDeuda)
+        )
       );
-      await Promise.all(promesasPago);
-      await Promise.all([refreshBanco(), refreshUsuarios(), cargarDatos()]);
-      setMonto('');
-      setDescripcion('');
-      setUsuariosSeleccionados([]);
-      setEsPagoDeuda(false);
-      const cantidadUsuarios = usuariosSeleccionados.length;
-      const tipoPago = esPagoDeuda ? 'Pago de deuda' : 'Pago de ahorro';
-      Alert.alert('Yoshi!', `${tipoPago} registrado para ${cantidadUsuarios} jugador${cantidadUsuarios > 1 ? 'es' : ''}`);
-    } catch (error) {
-      Alert.alert('Error', error instanceof Error ? error.message : 'Error al registrar pago');
+      const { fallidos, motivo } = resumirFallos(resultados, ids, nombreJugador);
+      const exitosos = ids.length - fallidos.length;
+      const idsFallidos = ids.filter((_, i) => resultados[i].status === 'rejected');
+
+      await Promise.allSettled([refreshBanco(), refreshUsuarios(), cargarDatos()]);
+
+      if (fallidos.length === 0) {
+        setMonto('');
+        setDescripcion('');
+        setUsuariosSeleccionados([]);
+        setEsPagoDeuda(false);
+        Alert.alert('Yoshi!', `${tipoPago} registrado para ${exitosos} jugador${exitosos > 1 ? 'es' : ''}`);
+      } else {
+        setUsuariosSeleccionados(idsFallidos);
+        Alert.alert(
+          'Pago incompleto',
+          `${exitosos > 0 ? `Registrado para ${exitosos} jugador${exitosos > 1 ? 'es' : ''}. ` : ''}Falló para: ${fallidos.join(', ')}.\n\n${motivo}\n\nSolo quedan seleccionados los que fallaron para reintentar.`
+        );
+      }
     } finally {
+      pagoEnCurso.current = false;
       setProcesando(false);
     }
   };
@@ -233,9 +271,13 @@ export default function BancoScreen() {
       return;
     }
 
-    const montoNum = parseFloat(montoGasto);
+    const montoNum = leerMonto(montoGasto);
     if (isNaN(montoNum) || montoNum <= 0) {
       Alert.alert('Yoshi?', 'Monto inválido');
+      return;
+    }
+    if (montoNum * 100 < usuariosGastoIds.length) {
+      Alert.alert('Yoshi?', 'El monto es muy pequeño para dividirlo entre tantos jugadores');
       return;
     }
 
@@ -250,33 +292,47 @@ export default function BancoScreen() {
 
   const handleGastoConfirmado = async () => {
     if (usuariosGastoIds.length === 0 || !montoGasto || !descripcionGasto.trim()) return;
+    if (gastoEnCurso.current) return;
+    gastoEnCurso.current = true;
 
-    const montoTotal = parseFloat(montoGasto);
-    const cantidadUsuarios = usuariosGastoIds.length;
-    // Dividir el monto entre los usuarios seleccionados
-    const montoPorUsuario = montoTotal / cantidadUsuarios;
+    const montoTotal = leerMonto(montoGasto);
+    const ids = [...usuariosGastoIds];
+    // Reparto en centavos: la suma de las partes es exactamente el total (100 / 3 → 33.34 + 33.33 + 33.33).
+    const partes = dividirMonto(montoTotal, ids.length);
 
     setProcesandoGasto(true);
     try {
-      // Registrar gasto para cada usuario con el monto dividido
-      const promesasGasto = usuariosGastoIds.map(usuarioId =>
-        api.registrarGasto(usuarioId, montoPorUsuario, descripcionGasto.trim())
+      const resultados = await Promise.allSettled(
+        ids.map((usuarioId, i) => api.registrarGasto(usuarioId, partes[i], descripcionGasto.trim()))
       );
-      await Promise.all(promesasGasto);
-      await Promise.all([refreshBanco(), refreshUsuarios(), cargarDatos()]);
-      setMontoGasto('');
-      setDescripcionGasto('');
-      setUsuariosGastoIds([]);
-      const montoFormateado = montoPorUsuario.toFixed(2);
-      Alert.alert(
-        'Yoshi!',
-        cantidadUsuarios > 1
-          ? `Gasto de $${montoTotal.toFixed(2)} dividido entre ${cantidadUsuarios} jugadores ($${montoFormateado} c/u)`
-          : 'Gasto registrado correctamente'
-      );
-    } catch (error) {
-      Alert.alert('Error', error instanceof Error ? error.message : 'Error al registrar gasto');
+      const { fallidos, motivo } = resumirFallos(resultados, ids, nombreJugador);
+      const idsFallidos = ids.filter((_, i) => resultados[i].status === 'rejected');
+
+      await Promise.allSettled([refreshBanco(), refreshUsuarios(), cargarDatos()]);
+
+      if (fallidos.length === 0) {
+        setMontoGasto('');
+        setDescripcionGasto('');
+        setUsuariosGastoIds([]);
+        const detalle = partes.map((p) => `$${p.toFixed(2)}`).join(' + ');
+        Alert.alert(
+          'Yoshi!',
+          ids.length > 1
+            ? `Gasto de $${montoTotal.toFixed(2)} dividido entre ${ids.length} jugadores (${detalle})`
+            : 'Gasto registrado correctamente'
+        );
+      } else {
+        // Lo ya registrado no se reenvía: el monto pendiente es la suma de las partes que fallaron.
+        const pendiente = idsFallidos.reduce((s, id) => s + partes[ids.indexOf(id)], 0);
+        setUsuariosGastoIds(idsFallidos);
+        setMontoGasto((Math.round(pendiente * 100) / 100).toFixed(2));
+        Alert.alert(
+          'Gasto incompleto',
+          `Falló para: ${fallidos.join(', ')}.\n\n${motivo}\n\nQuedan seleccionados solo ellos con el monto pendiente ($${pendiente.toFixed(2)}) para reintentar.`
+        );
+      }
     } finally {
+      gastoEnCurso.current = false;
       setProcesandoGasto(false);
     }
   };

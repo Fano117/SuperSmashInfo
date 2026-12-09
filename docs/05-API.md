@@ -111,10 +111,12 @@ Lista los jugadores **activos** (`activo` distinto de `false`) ordenados por `no
 ### `POST /api/usuarios`
 **Body**
 ```json
-{ "nombre": "MARIO", "avatar": "mario", "dojos": 0, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0, "deuda": 0 }
+{ "nombre": "MARIO", "avatar": "mario" }
 ```
-**201** → usuario creado (nace con `activo: true`). **400** → nombre vacío o duplicado de un jugador
-activo. **401** → sin token.
+Solo se leen `nombre` y `avatar`: **puntos, `deuda`, `activo` y `fotoUrl` del body se ignoran** (un
+jugador nuevo nace siempre en cero; T-USU-03, corregido 2026-12-05).
+**201** → usuario creado (nace con `activo: true`). **400** → nombre vacío, duplicado de un jugador
+activo o `avatar` fuera del catálogo. **401** → sin token.
 Si el nombre coincide con un jugador **eliminado**, se reactiva ese mismo documento con los puntos y
 la deuda a cero (`201`).
 
@@ -126,15 +128,18 @@ Actualiza solo **`nombre` y `avatar`** (validación con `runValidators`). Cualqu
 **404** → no encontrado. **401** → sin token.
 
 ### `PUT /api/usuarios/:id/puntos`
-Suma incrementos (delta) a las categorías indicadas con `$inc` **atómico** (no pisa movimientos
-concurrentes, como una apuesta al resolverse).
+Suma incrementos (delta) a las categorías indicadas con un update **atómico** redondeado a 2 decimales
+(no pisa movimientos concurrentes, como una apuesta al resolverse). Un delta negativo solo se aplica si
+el jugador tiene saldo suficiente (nadie queda en negativo).
 **Body**
 ```json
 { "dojos": 1, "pendejos": -0.5, "mimidos": 0, "castitontos": 0, "chescos": 2 }
 ```
-Cada valor debe ser un número finito (se redondea a 2 decimales); si no, **400**.
+Cada valor debe ser un número finito con |valor| ≤ 1000 (se redondea a 2 decimales); si no, **400**.
 **200** → usuario actualizado. **400** → id inválido, valor no numérico o sin puntos que actualizar.
-**404** → no encontrado.
+**404** → no encontrado o eliminado. **409** → el ajuste dejaría alguna categoría en negativo.
+> No crea `RegistroSemanal`: los movimientos por este endpoint no aparecen en el historial. La app no
+> lo usa; se conserva por compatibilidad.
 
 ### `DELETE /api/usuarios/:id`
 **Borrado lógico:** marca `activo: false`, elimina la foto del disco y conserva el historial (registros
@@ -156,7 +161,8 @@ del disco efímero. `fotoUrl` pasa a apuntar al endpoint público con una versi�
 ```json
 { "message": "Foto subida correctamente", "fotoUrl": "/api/usuarios/65f.../foto?v=1700000000000", "usuario": { ... } }
 ```
-**400** → sin archivo / tipo inválido / id inválido. **401** → sin token. **404** → usuario no encontrado.
+**400** → sin archivo / tipo inválido / id inválido. **413** → la foto supera 5 MB (antes respondía
+500). **401** → sin token. **404** → usuario no encontrado.
 
 ### `GET /api/usuarios/:id/foto`
 Devuelve la imagen con su `Content-Type` y caché larga (la URL incluye `?v=`).
@@ -192,17 +198,23 @@ Registra un conteo y actualiza los totales del usuario.
 ```json
 { "usuarioId": "65f...", "semana": "2026-S48", "dojos": 1, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 2 }
 ```
-`semana` es opcional: si falta se usa la semana actual; si viene con formato distinto de `AAAA-Snn`
-responde **400** (`La semana debe tener el formato AAAA-Snn`).
+`semana` es opcional: si falta se usa la semana actual **del Dojo** (zona `DOJO_TIMEZONE`, por defecto
+`America/Mexico_City`; el servidor corre en UTC). Debe tener el formato `AAAA-Snn` con semana **1–53**
+y año 2000–2100; se normaliza sin ceros a la izquierda (`2026-S01` → `2026-S1`) para que dos
+escrituras de la misma semana no esquiven la regla de un conteo. Si no, **400**.
 El jugador debe existir y estar **activo**; si está eliminado responde **400**
 (`Jugador no encontrado o eliminado`) y no modifica nada.
-Cada punto debe ser un número finito (`"1"` se acepta como `1`; `"abc"` responde **400**). Los totales
-del jugador se actualizan con `$inc` atómico.
+Cada punto debe ser un número finito **≥ 0 y ≤ 1000** (`"1"` se acepta como `1`; `"abc"`, negativos,
+`true`, objetos o `1e400` responden **400**). Un conteo con todos los valores en 0 responde **400**.
+Los totales del jugador se actualizan con un update atómico redondeado a 2 decimales.
+La regla de un conteo con dojos por semana también la garantiza el índice único parcial
+`conteo_dojos_unico_por_semana`: dos peticiones simultáneas no pueden registrar ambas (la segunda → 409).
 **409** si el jugador ya tiene `dojos > 0` en un registro de **conteo** de esa semana
 (`<nombre> ya tiene dojos en la semana AAAA-Snn. Solo se permite un conteo por semana; edita el
 registro existente.`). Los registros de apuesta no cuentan.
 **201** → registro populado. **400** → error de validación. **401** → sin token. **409** → conteo
-duplicado en la semana.
+duplicado en la semana. **500** → error interno; no se aplica ningún cambio (registro y puntos se
+compensan).
 
 ### `POST /api/conteo-semanal/batch`
 Registra varios conteos y actualiza cada usuario.
@@ -216,10 +228,12 @@ Registra varios conteos y actualiza cada usuario.
   ]
 }
 ```
-**201** → `RegistroSemanal[]`. **400** → semana inválida (mismo formato `AAAA-Snn`), lista vacía,
-jugador inexistente/eliminado, valor no numérico o error. Todos los registros se validan **antes** de
-escribir: si uno falla, no se guarda ninguno. **401** → sin token. **409** → alguno de los jugadores ya
-tiene dojos de conteo en esa semana (mismo mensaje que el `POST` individual); no se escribe nada.
+**201** → `RegistroSemanal[]`. **400** → semana inválida, lista vacía o de más de 100 jugadores,
+**jugador repetido en el lote**, jugador inexistente/eliminado, valor inválido o jugador sin ningún
+punto ≠ 0. Todos los registros se validan **antes** de escribir: si uno falla, no se guarda ninguno.
+**401** → sin token. **409** → alguno de los jugadores ya tiene dojos de conteo en esa semana, o un
+conteo concurrente ganó la carrera; no se escribe nada (el lote es "todo o nada").
+**500** → error interno; se borran los registros insertados y se revierten los puntos ya aplicados.
 
 ### `GET /api/conteo-semanal/historial`
 Historial completo agrupado por semana, orden desc. Incluye los registros de conteo normal y los
@@ -244,8 +258,13 @@ Edita un registro; guarda auditoría y ajusta totales del usuario por la diferen
 ```json
 { "dojos": 2, "pendejos": 0, "mimidos": 0, "castitontos": 0, "chescos": 0 }
 ```
-**200** → registro actualizado y populado. **404** → no encontrado. **400** → valor no numérico o
-registro de apuesta (no editable; hay que resolver/cancelar la apuesta original). **401** → sin token.
+Los campos ausentes se conservan; los valores siguen las reglas del `POST` (≥ 0, ≤ 1000).
+La escritura es **optimista**: solo se aplica si el registro no cambió desde que se leyó, así dos
+ediciones simultáneas no suman su diferencia dos veces.
+**200** → registro actualizado y populado. **400** → id inválido, valor inválido, registro de apuesta
+(no editable) o jugador eliminado. **404** → no encontrado. **409** → pondría `dojos > 0` habiendo
+otro conteo con dojos esa semana; el jugador quedaría en negativo (ya apostó esos puntos); o el
+registro cambió durante la edición (recargar). **401** → sin token.
 
 ---
 
@@ -267,7 +286,8 @@ Resumen por usuario con totales y suma de últimas 2 semanas.
   }
 ]
 ```
-> Usa el mismo filtro defectuoso de fechas (H-04).
+> Usa `filtroUltimasDosSemanas()` (etiquetas `AAAA-Snn` de esta semana y la anterior en la zona del
+> Dojo); H-04 está resuelto desde 2026-12-02.
 
 ### `GET /api/tabla-global/exportar`
 Devuelve un `.xlsx`.
@@ -283,7 +303,8 @@ Content-Disposition: attachment; filename=SMASH_2025.xlsx
 ## 4. Banco — `/api/banco`
 
 ### `GET /api/banco`
-Devuelve el banco (lo crea en 0 si no existe).
+Devuelve el banco único (lo crea en 0 si no existe, con un `_id` fijo para que accesos simultáneos no
+creen varios; si ya hubiera varios por datos antiguos, usa el más antiguo).
 **200** → `{ "_id": "...", "total": 2500, "createdAt": "...", "updatedAt": "..." }`.
 
 ### `POST /api/banco/pago`
@@ -297,7 +318,13 @@ Registra un pago (ahorro o abono a deuda).
 { "transaccion": { "_id": "...", "usuario": "65f...", "monto": 100, "tipo": "pago", "descripcion": "Ahorro semanal", "createdAt": "...", "updatedAt": "..." }, "bancoTotal": 2600 }
 ```
 - `pagoDeuda=false` → `tipo:"pago"`.
-- `pagoDeuda=true` → `tipo:"pago_deuda"` y reduce `usuario.deuda` (mínimo 0).
+- `pagoDeuda=true` → `tipo:"pago_deuda"` y reduce `usuario.deuda` con suelo 0 **en un solo update
+  atómico** (antes eran dos pasos y un gasto simultáneo podía perderse). Si el abono supera la deuda,
+  el banco suma el **monto completo** y la deuda queda en 0: el excedente cuenta como **ahorro** (regla RN-05, decidida el 2026-12-05; T-BAN-03).
+- `monto`: número > 0 y ≤ 1 000 000, redondeado a centavos. `descripcion` opcional, texto ≤ 200.
+
+**400** → monto inválido o id inválido. **404** → jugador inexistente o eliminado (no se crea
+transacción). **500** → error interno; se compensan banco y deuda.
 
 ### `POST /api/banco/gasto`
 Registra un gasto/retiro.
@@ -306,7 +333,11 @@ Registra un gasto/retiro.
 { "usuarioId": "65f...", "monto": 50, "descripcion": "Pizza" }
 ```
 **201** → `{ "transaccion": {..., "tipo":"retiro"}, "bancoTotal": 2550 }`.
-**400** → falta usuario / monto inválido / falta descripción / saldo insuficiente.
+El descuento es **condicional** (`total >= monto` en el mismo update): dos gastos simultáneos no
+pueden dejar el banco en negativo. La transacción se crea al final; si un paso falla se compensan los
+anteriores (no quedan transacciones huérfanas ni banco descontado sin deuda).
+**400** → falta usuario / id inválido / monto inválido / falta descripción (o > 200) / saldo
+insuficiente. **404** → jugador inexistente o eliminado. **500** → error interno, sin cambios.
 
 ### `GET /api/banco/historial`
 Últimas 50 transacciones (populate `usuario.nombre|avatar|fotoUrl`), `createdAt` desc.
@@ -337,7 +368,8 @@ Crea una apuesta entre 2 o más jugadores. Exige token (`401` sin él).
 **Validaciones**
 - `participantes`: 2+, `ObjectId` válidos y sin repetir; deben existir.
 - `tipoPunto`: `dojos | pendejos | chescos | mimidos | castitontos`.
-- `cantidad`: número finito > 0 (se redondea a 2 decimales).
+- `cantidad`: número finito > 0 y ≤ 1000 (se redondea a 2 decimales; `0.001` → 400). Se aceptan strings
+  numéricos (`"0.5"`); `null`, objetos o `""` → 400.
 - **Saldo:** cada participante debe tener al menos `cantidad` del tipo apostado. Solo se apuesta con
   puntos existentes.
 **201** → apuesta populada en estado `pendiente` (incluye `semana` y `cambios: []`).
@@ -350,14 +382,19 @@ Crea una apuesta entre 2 o más jugadores. Exige token (`401` sin él).
 - **Reclamo atómico:** solo la primera petición resuelve. Una segunda petición (doble toque,
   reintento o dos dispositivos) responde **409** y **no** vuelve a mover puntos. El elegido debe ser
   participante: se exige en el mismo filtro del reclamo (si no, **400** y la apuesta sigue pendiente).
-- Los demás participantes: `$inc: { [tipoPunto]: -cantidad }` con filtro `[tipoPunto] >= cantidad`
-  (nadie queda en negativo).
-- Elegido: `$inc: { [tipoPunto]: cantidad × (n − 1) }`. El total de puntos no cambia (suma 0).
+- Los demás participantes: resta de `cantidad` con filtro `[tipoPunto] >= cantidad` (nadie queda en
+  negativo). Todos los movimientos de puntos se redondean a 2 decimales en el mismo update atómico
+  (0.7 + 0.6 = 1.3, sin ruido de coma flotante).
+- Elegido: suma de `cantidad × (n − 1)`. El total de puntos no cambia (suma 0).
   Ej. 4 jugadores × 0.5 → elegido +1.5, cada uno de los otros 3 −0.5.
-- Si un débito o el abono falla (saldo cambió desde la creación, error de base de datos), se
-  devuelven los débitos ya aplicados, la apuesta vuelve a `pendiente` y responde **400**.
+- Si un débito falla por saldo (cambió desde la creación) se devuelven los débitos ya aplicados, la
+  apuesta vuelve a `pendiente` y responde **400**.
 - Al resolver, crea un `RegistroSemanal` por participante con `origen: "apuesta"`, `apuesta` (id),
-  `rol`, `detalle` y el delta del tipo apostado. Así el historial distingue apuestas del conteo normal.
+  `rol`, `detalle` y el delta del tipo apostado, en la **semana de creación** de la apuesta. Así el
+  historial distingue apuestas del conteo normal.
+- Si falla cualquier paso por un error interno (abono, historial o guardado de `cambios`), se revierte
+  **todo** (débitos, abono e historial parcial), la apuesta vuelve a `pendiente` y responde **500**.
+  Antes un fallo del historial se ignoraba y dejaba puntos movidos sin registro.
 
 | Tipo apostado | Elegido | `rol` elegido | Los demás | `rol` demás |
 |---|---|---|---|---|
@@ -366,8 +403,8 @@ Crea una apuesta entre 2 o más jugadores. Exige token (`401` sin él).
 
 **200** → apuesta resuelta (populada) con `cambios` (`{ usuario: {_id, nombre}, delta, rol }`),
 `ganador`, `semana` y `resueltaEn`.
-**400** → elegido no participante o saldo insuficiente. **404** → no encontrada. **409** → ya resuelta
-o cancelada.
+**400** → id inválido, elegido no participante o saldo insuficiente. **404** → no encontrada.
+**409** → ya resuelta o cancelada. **500** → error interno (rollback completo, sigue pendiente).
 
 ### `DELETE /api/apuestas/:id`
 Cancela una apuesta **pendiente** (atómico). No mueve puntos.
@@ -380,23 +417,29 @@ Cancela una apuesta **pendiente** (atómico). No mueve puntos.
 
 Juegos válidos: `flappy-yoshi`, `snake`, `tetris`, `pacman`.
 
+Los errores de este módulo responden `{ "error": "...", "message": "..." }` (mismo texto en ambos).
+Un juego fuera de la lista responde **400** en **todos** los endpoints.
+
 ### `GET /api/highscores/:juego/global`
 El récord más alto de un juego (populate usuario). Si no hay → `{ "puntuacion": 0 }`.
 **200** → `Highscore` | `{ puntuacion: 0 }`.
 
 ### `GET /api/highscores/:juego/usuario/:usuarioId`
-Récord de un usuario en un juego. Si no hay → `{ "puntuacion": 0 }`.
+Récord de un usuario en un juego. Si no hay → `{ "puntuacion": 0 }`. **400** → juego o id inválido.
 
 ### `GET /api/highscores/:juego`
 Top 10 del juego. **400** → `{ "error": "Juego no valido" }`.
 
 ### `POST /api/highscores`
-Guarda/actualiza (solo si es mayor).
+Guarda/actualiza **solo si es mayor**, en un único update atómico (`$max` + upsert). Dos primeras
+partidas simultáneas ya no producen 500 por el índice único: queda un registro con el máximo.
+`puntuacion`: entero ≥ 0 y ≤ 1 000 000 000 (strings, decimales y negativos → 400).
 **Body**
 ```json
 { "juego": "snake", "usuarioId": "65f...", "puntuacion": 42 }
 ```
-**200** → highscore con usuario populado. **400** → faltan campos. **404** → usuario no encontrado.
+**200** → highscore con usuario populado. **400** → faltan campos, juego inválido, id inválido o
+puntuación inválida. **404** → usuario no encontrado o eliminado.
 
 ### `GET /api/highscores`
 Resumen del récord global de cada juego.
@@ -423,14 +466,22 @@ Guarda una rifa terminada.
   "resultados": [
     { "cosa": "LAVAR TRASTES", "jugador": "FANO" },
     { "cosa": "SACAR BASURA", "jugador": "CHINO" }
-  ]
+  ],
+  "clave": "rifa-1a2b3c-2"
 }
 ```
+- `resultados`: 1–200 objetos con `cosa` y `jugador` (texto 1–100). Una misma `cosa` no puede
+  aparecer dos veces (RN-08).
+- `clave` (opcional, `[A-Za-z0-9_-]{1,100}`): identificador que genera la app a partir de los
+  resultados. Si la misma clave llega otra vez (doble toque o reintento) se devuelve la rifa ya
+  guardada con **200** en lugar de crear otra (índice único parcial en `clave`).
 **201**
 ```json
 { "message": "Rifa guardada exitosamente", "rifa": { "_id": "...", "nombre": "...", "resultados": [...], "totalCosas": 2, "fechaCreacion": "...", "createdAt": "...", "updatedAt": "..." } }
 ```
-**400** → sin resultados. **500** → error.
+**200** → la rifa con esa `clave` ya existía (`message: "Esta rifa ya estaba guardada"`).
+**400** → sin resultados, resultado mal formado, cosa repetida, nombre o clave inválidos (antes un
+resultado mal formado respondía 500). **500** → error.
 
 ### `GET /api/dojo-rifa/ultima`
 Última rifa guardada. **200** → `DojoRifa`. **404** → `{ "error": "No hay rifas guardadas" }`.
@@ -439,7 +490,8 @@ Guarda una rifa terminada.
 Últimas 10 rifas, `createdAt` desc. **200** → `DojoRifa[]`.
 
 ### `DELETE /api/dojo-rifa/:id`
-**200** → `{ "message": "Rifa eliminada" }`.
+**200** → `{ "message": "Rifa eliminada" }`. **400** → id inválido. **404** → no existe (antes
+respondía 200 aunque no hubiera nada que borrar).
 
 ---
 
@@ -451,9 +503,11 @@ Guarda una rifa terminada.
 | `201` | Creación exitosa (usuarios, registros, transacciones, apuestas, rifas, highscores). |
 | `400` | Validación/negocio (nombre duplicado, saldo insuficiente, juego inválido, etc.). |
 | `401` | Operación sensible sin token válido (`/auth/login` con contraseña incorrecta). |
-| `404` | Recurso no encontrado. |
+| `404` | Recurso no encontrado (o jugador eliminado en banco/highscores). |
+| `409` | Conflicto de estado: conteo repetido en la semana, apuesta ya resuelta/cancelada, edición concurrente, ajuste que dejaría puntos en negativo, jugador con deuda/apuesta al eliminar. |
+| `413` | Foto de perfil mayor de 5 MB. |
 | `429` | Demasiados intentos de inicio de sesión (5 fallos / 15 min). |
-| `500` | Error interno (fallo de DB, etc.). |
+| `500` | Error interno. En conteo, apuestas y banco **no se aplica ningún cambio** (compensación) y el mensaje es genérico: los detalles solo se incluyen (`detalle`) con `NODE_ENV=development`. |
 | `503` | Autenticación no configurada en el servidor. |
 
 ---
