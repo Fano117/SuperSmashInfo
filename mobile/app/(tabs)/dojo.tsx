@@ -61,6 +61,13 @@ interface Resultado {
   cosa: string;
   jugador: string;
   timestamp: number;
+  /** La cosa llegó a este jugador por un intercambio (solo informativo, no se envía al servidor). */
+  intercambio?: boolean;
+}
+
+/** Jugadores con al menos una cosa en los resultados, en orden de aparición. */
+function jugadoresConCosas(resultados: Resultado[]): string[] {
+  return [...new Set(resultados.map((r) => r.jugador))];
 }
 
 /** Clave determinista (`rifa-<hash>-<n>`) a partir de los ids de los resultados. */
@@ -89,6 +96,14 @@ export default function DojoScreen() {
   const [modalUltimaRifa, setModalUltimaRifa] = useState(false);
   const [cosaEditando, setCosaEditando] = useState<Cosa | null>(null);
   const [cosaGanadora, setCosaGanadora] = useState<Cosa | null>(null);
+
+  // Intercambio de cosas entre dos jugadores
+  const [modalIntercambio, setModalIntercambio] = useState(false);
+  const [jugadorA, setJugadorA] = useState<string | null>(null);
+  const [jugadorB, setJugadorB] = useState<string | null>(null);
+  const [resultadoAId, setResultadoAId] = useState<string | null>(null);
+  const [resultadoBId, setResultadoBId] = useState<string | null>(null);
+  const [mensajeIntercambio, setMensajeIntercambio] = useState<string | null>(null);
 
   // Estados para inputs
   const [nuevaCosa, setNuevaCosa] = useState('');
@@ -310,6 +325,51 @@ export default function DojoScreen() {
         },
       ]
     );
+  };
+
+  // Abrir el panel de intercambio con la selección limpia
+  const abrirIntercambio = () => {
+    setJugadorA(null);
+    setJugadorB(null);
+    setResultadoAId(null);
+    setResultadoBId(null);
+    setMensajeIntercambio(null);
+    setModalIntercambio(true);
+  };
+
+  const cerrarIntercambio = () => {
+    setModalIntercambio(false);
+  };
+
+  const elegirJugadorA = (nombre: string) => {
+    setJugadorA(nombre);
+    setResultadoAId(null);
+    if (jugadorB === nombre) {
+      setJugadorB(null);
+      setResultadoBId(null);
+    }
+  };
+
+  const elegirJugadorB = (nombre: string) => {
+    setJugadorB(nombre);
+    setResultadoBId(null);
+  };
+
+  // Guardar el intercambio: cada cosa elegida pasa al otro jugador en la lista de resultados
+  const guardarIntercambio = () => {
+    const a = resultados.find((r) => r.id === resultadoAId);
+    const b = resultados.find((r) => r.id === resultadoBId);
+    if (!a || !b || a.jugador === b.jugador) return;
+
+    // Ids nuevos: la rifa cambia y, al guardarla, obtiene una clave distinta a la de antes del cambio.
+    const ahora = Date.now();
+    setResultados(resultados.map((r) => {
+      if (r.id === a.id) return { ...r, id: `${ahora}-a`, jugador: b.jugador, intercambio: true };
+      if (r.id === b.id) return { ...r, id: `${ahora}-b`, jugador: a.jugador, intercambio: true };
+      return r;
+    }));
+    setMensajeIntercambio(`🔄 ${a.jugador} ahora tiene ${b.cosa} y ${b.jugador} tiene ${a.cosa}`);
+    setModalIntercambio(false);
   };
 
   // Guardar rifa terminada en el backend
@@ -618,14 +678,30 @@ export default function DojoScreen() {
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>🏆 RESULTADOS</Text>
             {resultados.length > 0 && (
-              <TouchableOpacity
-                style={styles.clearButton}
-                onPress={handleLimpiarResultados}
-              >
-                <Text style={styles.clearButtonText}>LIMPIAR</Text>
-              </TouchableOpacity>
+              <View style={styles.sectionHeaderActions}>
+                {jugadoresConCosas(resultados).length >= 2 && (
+                  <TouchableOpacity
+                    style={styles.swapButton}
+                    onPress={abrirIntercambio}
+                    accessibilityRole="button"
+                    accessibilityLabel="Intercambiar cosas entre dos jugadores"
+                  >
+                    <Text style={styles.swapButtonText}>🔄 CAMBIAR</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  style={styles.clearButton}
+                  onPress={handleLimpiarResultados}
+                >
+                  <Text style={styles.clearButtonText}>LIMPIAR</Text>
+                </TouchableOpacity>
+              </View>
             )}
           </View>
+
+          {mensajeIntercambio && resultados.length > 0 && (
+            <Text style={styles.swapMensaje}>{mensajeIntercambio}</Text>
+          )}
 
           {resultados.length === 0 ? (
             <View style={styles.emptyState}>
@@ -645,7 +721,7 @@ export default function DojoScreen() {
                     {resultado.jugador}
                   </Text>
                   <Text style={[styles.resultadoCell, styles.resultadoCellCosa, styles.resultadoCosa]}>
-                    {resultado.cosa}
+                    {resultado.intercambio ? `🔄 ${resultado.cosa}` : resultado.cosa}
                   </Text>
                 </View>
               ))}
@@ -844,7 +920,10 @@ export default function DojoScreen() {
               )}
             </View>
 
-            <View style={styles.modalBody}>
+            <ScrollView
+              style={styles.modalScroll}
+              contentContainerStyle={styles.modalScrollContent}
+            >
               {ultimaRifa && ultimaRifa.resultados.length > 0 ? (
                 <View style={styles.ultimaResultados}>
                   <View style={styles.resultadosHeader}>
@@ -867,12 +946,139 @@ export default function DojoScreen() {
                   <Text style={styles.emptyText}>Sin resultados</Text>
                 </View>
               )}
+            </ScrollView>
 
+            <View style={styles.modalFooter}>
               <TouchableOpacity
-                style={styles.cancelButton}
+                style={[styles.cancelButton, styles.cancelButtonFooter]}
                 onPress={() => setModalUltimaRifa(false)}
               >
                 <Text style={styles.cancelButtonText}>CERRAR</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal: Intercambiar cosas entre dos jugadores */}
+      <Modal
+        visible={modalIntercambio}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={cerrarIntercambio}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>🔄 INTERCAMBIAR</Text>
+              <TouchableOpacity
+                style={styles.modalClose}
+                onPress={cerrarIntercambio}
+                accessibilityLabel="Cerrar"
+              >
+                <Text style={styles.modalCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              style={styles.modalScroll}
+              contentContainerStyle={styles.modalScrollContent}
+            >
+              {/* Jugador 1 */}
+              <Text style={styles.swapPaso}>1. JUGADOR QUE DA</Text>
+              <View style={styles.swapChips}>
+                {jugadoresConCosas(resultados).map((nombre) => (
+                  <TouchableOpacity
+                    key={`a-${nombre}`}
+                    style={[styles.swapChip, jugadorA === nombre && styles.swapChipActivo]}
+                    onPress={() => elegirJugadorA(nombre)}
+                    accessibilityState={{ selected: jugadorA === nombre }}
+                  >
+                    <Text style={styles.swapChipText}>{nombre}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {jugadorA && (
+                <>
+                  <Text style={styles.swapSubtitulo}>COSAS DE {jugadorA}:</Text>
+                  {resultados.filter((r) => r.jugador === jugadorA).map((r) => (
+                    <TouchableOpacity
+                      key={r.id}
+                      style={[styles.swapCosa, resultadoAId === r.id && styles.swapCosaActiva]}
+                      onPress={() => setResultadoAId(r.id)}
+                      accessibilityState={{ selected: resultadoAId === r.id }}
+                    >
+                      <Text style={styles.swapCosaText}>
+                        {resultadoAId === r.id ? '▶ ' : ''}{r.cosa}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+
+                  {/* Jugador 2 */}
+                  <Text style={[styles.swapPaso, styles.swapPasoSeparado]}>2. JUGADOR QUE RECIBE</Text>
+                  <View style={styles.swapChips}>
+                    {jugadoresConCosas(resultados)
+                      .filter((nombre) => nombre !== jugadorA)
+                      .map((nombre) => (
+                        <TouchableOpacity
+                          key={`b-${nombre}`}
+                          style={[styles.swapChip, jugadorB === nombre && styles.swapChipActivo]}
+                          onPress={() => elegirJugadorB(nombre)}
+                          accessibilityState={{ selected: jugadorB === nombre }}
+                        >
+                          <Text style={styles.swapChipText}>{nombre}</Text>
+                        </TouchableOpacity>
+                      ))}
+                  </View>
+                </>
+              )}
+
+              {jugadorA && jugadorB && (
+                <>
+                  <Text style={styles.swapSubtitulo}>COSAS DE {jugadorB}:</Text>
+                  {resultados.filter((r) => r.jugador === jugadorB).map((r) => (
+                    <TouchableOpacity
+                      key={r.id}
+                      style={[styles.swapCosa, resultadoBId === r.id && styles.swapCosaActiva]}
+                      onPress={() => setResultadoBId(r.id)}
+                      accessibilityState={{ selected: resultadoBId === r.id }}
+                    >
+                      <Text style={styles.swapCosaText}>
+                        {resultadoBId === r.id ? '▶ ' : ''}{r.cosa}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </>
+              )}
+
+              {/* Resumen del cambio */}
+              {jugadorA && jugadorB && resultadoAId && resultadoBId && (
+                <Text style={styles.swapResumen}>
+                  {jugadorA} recibe {resultados.find((r) => r.id === resultadoBId)?.cosa}
+                  {'\n'}
+                  {jugadorB} recibe {resultados.find((r) => r.id === resultadoAId)?.cosa}
+                </Text>
+              )}
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={[
+                  styles.modalButton,
+                  styles.modalButtonFooter,
+                  !(resultadoAId && resultadoBId) && styles.modalButtonDisabled,
+                ]}
+                onPress={guardarIntercambio}
+                disabled={!(resultadoAId && resultadoBId)}
+              >
+                <Text style={styles.modalButtonText}>GUARDAR</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.cancelButton, styles.cancelButtonFooter]}
+                onPress={cerrarIntercambio}
+              >
+                <Text style={styles.cancelButtonText}>CANCELAR</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1132,7 +1338,35 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
   },
   // Resultados
+  sectionHeaderActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  swapButton: {
+    backgroundColor: '#1a2a4a',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 44,
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#049cd8',
+  },
+  swapButtonText: {
+    color: '#7fd4ff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  swapMensaje: {
+    color: SmashColors.gold,
+    fontSize: 12,
+    padding: 10,
+    backgroundColor: '#252525',
+    borderBottomWidth: 1,
+    borderBottomColor: '#333',
+  },
   clearButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     backgroundColor: '#4a1a1a',
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -1288,6 +1522,93 @@ const styles = StyleSheet.create({
   },
   modalBody: {
     padding: 20,
+  },
+  // Cuerpo desplazable: el modal tiene maxHeight y el contenido largo se recorre con scroll
+  modalScroll: {
+    flexShrink: 1,
+  },
+  modalScrollContent: {
+    padding: 20,
+  },
+  modalFooter: {
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+    borderTopWidth: 2,
+    borderTopColor: '#333',
+  },
+  cancelButtonFooter: {
+    marginTop: 12,
+  },
+  modalButtonFooter: {
+    marginTop: 12,
+  },
+  modalButtonDisabled: {
+    backgroundColor: '#444',
+    borderColor: '#333',
+  },
+  // Intercambio
+  swapPaso: {
+    color: SmashColors.gold,
+    fontSize: 14,
+    fontWeight: 'bold',
+    marginBottom: 10,
+  },
+  swapPasoSeparado: {
+    marginTop: 20,
+  },
+  swapChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  swapChip: {
+    backgroundColor: '#333',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    borderWidth: 3,
+    borderColor: '#555',
+  },
+  swapChipActivo: {
+    backgroundColor: '#e52521',
+    borderColor: SmashColors.gold,
+  },
+  swapChipText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  swapSubtitulo: {
+    color: SmashColors.textSecondary,
+    fontSize: 12,
+    fontWeight: 'bold',
+    marginTop: 14,
+    marginBottom: 6,
+  },
+  swapCosa: {
+    backgroundColor: '#252525',
+    padding: 12,
+    minHeight: 44,
+    justifyContent: 'center',
+    marginBottom: 6,
+    borderWidth: 2,
+    borderColor: '#444',
+  },
+  swapCosaActiva: {
+    borderColor: SmashColors.gold,
+    backgroundColor: '#3a3200',
+  },
+  swapCosaText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  swapResumen: {
+    color: '#43b047',
+    fontSize: 13,
+    fontWeight: 'bold',
+    marginTop: 16,
+    textAlign: 'center',
   },
   inputLabel: {
     color: SmashColors.gold,

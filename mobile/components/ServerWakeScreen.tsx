@@ -1,10 +1,11 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Animated,
   Dimensions,
+  Pressable,
   TouchableOpacity,
 } from 'react-native';
 import { useServerWake } from '../context/ServerWakeContext';
@@ -22,6 +23,9 @@ export default function ServerWakeScreen() {
     hasError,
     retryWake,
   } = useServerWake();
+
+  // Cada toque en la pantalla de carga hace girar la ruleta (si está quieta)
+  const [toques, setToques] = useState(0);
 
   // Animaciones
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -128,7 +132,13 @@ export default function ServerWakeScreen() {
         </Animated.Text>
       ))}
 
-      {/* Contenido principal */}
+      {/* Contenido principal: tocar cualquier parte de la pantalla gira la ruleta */}
+      <Pressable
+        style={styles.touchArea}
+        onPress={() => setToques((n) => n + 1)}
+        accessibilityRole="button"
+        accessibilityLabel="Girar la ruleta de carga"
+      >
       <View style={styles.content}>
         {/* Título */}
         <Animated.Text
@@ -144,7 +154,7 @@ export default function ServerWakeScreen() {
         {hasError ? (
           <Text style={styles.icon}>!</Text>
         ) : (
-          <RuletaCarga />
+          <RuletaCarga toques={toques} />
         )}
 
         {/* Mensaje de estado */}
@@ -188,6 +198,7 @@ export default function ServerWakeScreen() {
             : 'Usando servidor gratuito, puede tardar ~30 seg la primera vez'}
         </Text>
       </View>
+      </Pressable>
     </Animated.View>
   );
 }
@@ -271,6 +282,15 @@ const styles = StyleSheet.create({
     color: '#ffd700',
     fontSize: 16,
     fontFamily: 'VT323_400Regular',
+  },
+  touchArea: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   content: {
     alignItems: 'center',

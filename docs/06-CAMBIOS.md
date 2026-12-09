@@ -7,6 +7,39 @@ Bitácora de **todos los cambios** aplicados al proyecto. Cada entrada documenta
 
 ---
 
+## 2026-12-08 — Ruleta de carga por toque, rifa con scroll e intercambio, "Préstamo Smash"
+
+**Tipo:** funcionalidad + UX (app y backend)
+**Motivo:** pedido del usuario: (1) la ruleta de carga giraba sola; (2) la última rifa guardada no se
+podía desplazar y salía cortada; (3) hacen falta intercambios de cosas entre jugadores; (4) no todos
+los gastos del banco deben convertirse en deuda.
+
+| Archivo | Qué cambió |
+|---|---|
+| `mobile/components/RuletaCarga.tsx` | Nueva prop `toques`: la ruleta queda en espera hasta un toque nuevo (se quitó el temporizador `ESPERA_MS` que la hacía girar sola). Los toques durante un giro se ignoran. Texto "TOCA LA PANTALLA PARA GIRAR". |
+| `mobile/components/ServerWakeScreen.tsx` | `Pressable` a pantalla completa que incrementa `toques`; el botón REINTENTAR sigue funcionando. |
+| `mobile/app/(tabs)/dojo.tsx` | Modal "Última rifa guardada": la lista va en un `ScrollView` (`flexShrink: 1`) con CERRAR fijo abajo. Nuevo botón **🔄 CAMBIAR** en Resultados y modal de intercambio (jugador 1 + cosa, jugador 2 + cosa, GUARDAR); los resultados intercambiados reciben ids nuevos (la clave de idempotencia de la rifa cambia) y `intercambio: true` (marca 🔄). |
+| `backend/src/models/Transaccion.js` | Campo opcional `prestamo: Boolean` (solo retiros). |
+| `backend/src/routes/banco.js` | `POST /banco/gasto` acepta `prestamo`; solo con `true` suma deuda. Ausente ⇒ `true` (compatibilidad con la app ya instalada); valor inválido ⇒ 400. |
+| `mobile/services/api.ts`, `mobile/types/index.ts` | `registrarGasto(..., prestamo)`; `Transaccion.tipo` incluye `pago_deuda` y `prestamo?`. |
+| `mobile/app/(tabs)/banco.tsx` | Checklist **"Préstamo Smash"** en Gastos (desmarcado por defecto, se desmarca tras guardar). El historial etiqueta "Préstamo Smash" / "Gasto (sin deuda)" y ahora muestra los abonos de deuda (`pago_deuda`) como ingreso (+), antes salían en rojo como retiro. |
+| `backend/test/banco.test.js`, `backend/test/helpers/invariants.js` | T-BAN-16 (gasto sin préstamo no toca la deuda) y T-BAN-17 (préstamo suma deuda; `prestamo` inválido → 400). La invariante I6 reproduce la deuda solo con retiros `prestamo !== false`. |
+| `docs/01..05, 07`, `PRUEBAS.md` | RF-BAN-04, RN-06, CU-03, RF-RIF-04, RF-RIF-08 (nuevo), RF-SIS-06, modelo `transaccions`, contrato de `/banco/gasto`, PR-59…61/77 reescritas y PR-83…87 nuevas. |
+
+### Verificación
+
+```text
+cd backend && npm test        → 92/92 ✅ (antes 90; +T-BAN-16, T-BAN-17)
+cd mobile && npx tsc --noEmit → sin errores
+npx eslint (archivos tocados) → 66 errores previos (React Compiler: refs/impure en render) antes y después; 0 nuevos
+```
+
+> **Pendiente en dispositivo (⬜ en `PRUEBAS.md`):** PR-59…61 y PR-77 (ruleta por toque), PR-83
+> (scroll de la última rifa), PR-84/85 (intercambio), PR-86/87 (gasto con y sin préstamo). No se
+> ejecutó la app en emulador en este cambio.
+
+---
+
 ## 2026-12-08 — Documentación al estado actual y decisión de abono excedente
 
 **Tipo:** documentación

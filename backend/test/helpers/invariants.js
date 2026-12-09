@@ -78,7 +78,7 @@ async function comprobarInvariantes({ omitir = [] } = {}) {
   for (const u of omitir.includes('deuda') ? [] : usuarios) {
     let deuda = 0;
     for (const t of transacciones.filter((x) => String(x.usuario) === String(u._id))) {
-      if (t.tipo === 'retiro') deuda += t.monto;
+      if (t.tipo === 'retiro' && t.prestamo !== false) deuda += t.monto;
       if (t.tipo === 'pago_deuda') deuda = Math.max(0, deuda - t.monto);
     }
     if (!igual(u.deuda || 0, deuda)) errores.push(`I6 ${u.nombre}.deuda ${u.deuda} ≠ reproducida ${r2(deuda)}`);

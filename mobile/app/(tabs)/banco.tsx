@@ -180,6 +180,8 @@ export default function BancoScreen() {
   const [showPasswordModalGasto, setShowPasswordModalGasto] = useState(false);
   const [procesandoGasto, setProcesandoGasto] = useState(false);
   const [usuariosGastoIds, setUsuariosGastoIds] = useState<string[]>([]);
+  // "Préstamo Smash": si está marcado, el gasto se suma a la deuda del jugador.
+  const [esPrestamo, setEsPrestamo] = useState(false);
   // Candados síncronos: el estado de React no se actualiza a tiempo ante un doble toque.
   const pagoEnCurso = useRef(false);
   const gastoEnCurso = useRef(false);
@@ -297,13 +299,14 @@ export default function BancoScreen() {
 
     const montoTotal = leerMonto(montoGasto);
     const ids = [...usuariosGastoIds];
+    const prestamo = esPrestamo;
     // Reparto en centavos: la suma de las partes es exactamente el total (100 / 3 → 33.34 + 33.33 + 33.33).
     const partes = dividirMonto(montoTotal, ids.length);
 
     setProcesandoGasto(true);
     try {
       const resultados = await Promise.allSettled(
-        ids.map((usuarioId, i) => api.registrarGasto(usuarioId, partes[i], descripcionGasto.trim()))
+        ids.map((usuarioId, i) => api.registrarGasto(usuarioId, partes[i], descripcionGasto.trim(), prestamo))
       );
       const { fallidos, motivo } = resumirFallos(resultados, ids, nombreJugador);
       const idsFallidos = ids.filter((_, i) => resultados[i].status === 'rejected');
@@ -314,12 +317,15 @@ export default function BancoScreen() {
         setMontoGasto('');
         setDescripcionGasto('');
         setUsuariosGastoIds([]);
+        setEsPrestamo(false);
         const detalle = partes.map((p) => `$${p.toFixed(2)}`).join(' + ');
         Alert.alert(
           'Yoshi!',
           ids.length > 1
-            ? `Gasto de $${montoTotal.toFixed(2)} dividido entre ${ids.length} jugadores (${detalle})`
-            : 'Gasto registrado correctamente'
+            ? `Gasto de $${montoTotal.toFixed(2)} dividido entre ${ids.length} jugadores (${detalle})${prestamo ? '. Se sumó a su deuda.' : ''}`
+            : prestamo
+              ? 'Préstamo Smash registrado: se sumó a la deuda del jugador'
+              : 'Gasto registrado correctamente (sin deuda)'
         );
       } else {
         // Lo ya registrado no se reenvía: el monto pendiente es la suma de las partes que fallaron.
@@ -643,6 +649,23 @@ export default function BancoScreen() {
                 placeholderTextColor={YoshiHouseColors.grassDark}
               />
             </View>
+
+            {/* Checkbox Préstamo Smash: solo si está marcado el gasto genera deuda */}
+            <TouchableOpacity
+              style={styles.checkboxRow}
+              onPress={() => setEsPrestamo(!esPrestamo)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: esPrestamo }}
+              accessibilityLabel="Préstamo Smash"
+            >
+              <View style={[styles.checkbox, esPrestamo && styles.checkboxChecked]}>
+                {esPrestamo && <Text style={styles.checkmark}>✓</Text>}
+              </View>
+              <Text style={styles.checkboxLabel}>Préstamo Smash</Text>
+              <Text style={styles.checkboxHint}>
+                {esPrestamo ? '(se suma a la deuda)' : '(solo resta del banco)'}
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* Boton de gasto */}
@@ -739,16 +762,21 @@ export default function BancoScreen() {
                       {trans.descripcion && (
                         <Text style={styles.historialDesc}>{trans.descripcion}</Text>
                       )}
+                      {trans.tipo === 'retiro' && (
+                        <Text style={styles.historialDesc}>
+                          {trans.prestamo === false ? 'Gasto (sin deuda)' : 'Préstamo Smash'}
+                        </Text>
+                      )}
                     </View>
                     <View style={[
                       styles.historialMontoContainer,
-                      trans.tipo === 'pago' ? styles.montoPagoContainer : styles.montoRetiroContainer
+                      trans.tipo !== 'retiro' ? styles.montoPagoContainer : styles.montoRetiroContainer
                     ]}>
                       <Text style={[
                         styles.historialMonto,
-                        trans.tipo === 'pago' ? styles.montoPago : styles.montoRetiro,
+                        trans.tipo !== 'retiro' ? styles.montoPago : styles.montoRetiro,
                       ]}>
-                        {trans.tipo === 'pago' ? '+' : '-'}${trans.monto.toFixed(2)}
+                        {trans.tipo !== 'retiro' ? '+' : '-'}${trans.monto.toFixed(2)}
                       </Text>
                     </View>
                   </View>

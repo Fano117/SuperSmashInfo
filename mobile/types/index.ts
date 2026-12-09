@@ -76,8 +76,10 @@ export interface Transaccion {
   _id: string;
   usuario: Usuario | string;
   monto: number;
-  tipo: 'pago' | 'retiro';
+  tipo: 'pago' | 'pago_deuda' | 'retiro';
   descripcion?: string;
+  /** Solo en gastos: true = "Préstamo Smash" (genera deuda). Ausente en datos antiguos ⇒ préstamo. */
+  prestamo?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

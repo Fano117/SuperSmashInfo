@@ -100,6 +100,32 @@ describe('Banco — gastos', () => {
     await comprobarInvariantes();
   });
 
+  test('T-BAN-16 gasto sin "Préstamo Smash" (prestamo:false): banco −monto, deuda intacta', async () => {
+    const j = await crearJugador('Ana');
+    await fondearBanco(200, j);
+    const res = await ctx.cli.post('/banco/gasto', { usuarioId: j._id, monto: 80, descripcion: 'Botanas', prestamo: false });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.transaccion.tipo, 'retiro');
+    assert.equal(res.body.transaccion.prestamo, false);
+    assert.equal(await totalBanco(), 120);
+    assert.equal(await deuda(j), 0);
+    await comprobarInvariantes();
+  });
+
+  test('T-BAN-17 gasto con "Préstamo Smash" (prestamo:true) suma deuda; prestamo inválido → 400', async () => {
+    const j = await crearJugador('Ana');
+    await fondearBanco(200, j);
+    const res = await ctx.cli.post('/banco/gasto', { usuarioId: j._id, monto: 50, descripcion: 'Préstamo', prestamo: true });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.transaccion.prestamo, true);
+    assert.equal(await deuda(j), 50);
+    for (const prestamo of ['si', 1, {}]) {
+      const r = await sinCambios(() => ctx.cli.post('/banco/gasto', { usuarioId: j._id, monto: 10, descripcion: 'x', prestamo }));
+      assert.equal(r.status, 400, `prestamo ${JSON.stringify(prestamo)} → ${r.status}`);
+    }
+    await comprobarInvariantes();
+  });
+
   test('T-BAN-07 gasto con saldo insuficiente → 400 sin cambios', async () => {
     const j = await crearJugador('Ana');
     await fondearBanco(50, j);

@@ -176,7 +176,8 @@ ServerWakeProvider: checkServerHealth(GET /usuarios) [3s]
    si ok -> isServerAwake=true
    si no -> waitForServerWake(12 intentos x 3s) con mensajes
              (mientras tanto ServerWakeScreen muestra la ruleta offline RuletaCarga:
-              4 jugadores -> elimina uno por giro -> campeón -> reinicia)
+              4 jugadores -> gira solo al tocar la pantalla -> elimina uno por giro
+              -> campeón -> reinicia y espera otro toque)
 AppProvider: refreshAll() -> getUsuarios + getBanco + getApuestas (Promise.all)
 ```
 

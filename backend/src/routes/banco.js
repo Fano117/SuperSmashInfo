@@ -137,9 +137,11 @@ router.post('/pago', requireAuth, async (req, res) => {
 });
 
 // POST /api/banco/gasto - Registrar gasto/retiro asociado a un usuario
+// `prestamo` (opcional, por defecto true por compatibilidad): si es true el monto se suma a la deuda
+// del jugador ("Préstamo Smash"); si es false solo se descuenta del banco y no genera deuda.
 router.post('/gasto', requireAuth, async (req, res) => {
   try {
-    const { usuarioId, monto: montoCrudo, descripcion } = req.body;
+    const { usuarioId, monto: montoCrudo, descripcion, prestamo: prestamoCrudo } = req.body;
 
     if (!usuarioId) {
       return res.status(400).json({ message: 'Debe seleccionar un usuario' });
@@ -156,6 +158,15 @@ router.post('/gasto', requireAuth, async (req, res) => {
     const desc = leerDescripcion(descripcion, '');
     if (!desc) {
       return res.status(400).json({ message: `La descripción debe tener como máximo ${MAX_DESCRIPCION} caracteres` });
+    }
+
+    let esPrestamo;
+    if (prestamoCrudo === undefined || prestamoCrudo === null || prestamoCrudo === true || prestamoCrudo === 'true') {
+      esPrestamo = true;
+    } else if (prestamoCrudo === false || prestamoCrudo === 'false') {
+      esPrestamo = false;
+    } else {
+      return res.status(400).json({ message: 'El campo "prestamo" debe ser verdadero o falso' });
     }
 
     const jugador = await jugadorActivoORespuesta(res, usuarioId);
@@ -176,22 +187,25 @@ router.post('/gasto', requireAuth, async (req, res) => {
 
     let deudaSumada = false;
     try {
-      // El gasto se suma a la deuda del jugador.
-      const resultado = await Usuario.updateOne(
-        { _id: jugador._id, activo: { $ne: false } },
-        sumaRedondeada({ deuda: monto })
-      );
-      if (resultado.matchedCount !== 1) {
-        await Banco.updateOne({ _id: banco._id }, sumaRedondeada({ total: monto }));
-        return res.status(404).json({ message: 'Jugador no encontrado o eliminado' });
+      if (esPrestamo) {
+        // Préstamo Smash: el gasto se suma a la deuda del jugador.
+        const resultado = await Usuario.updateOne(
+          { _id: jugador._id, activo: { $ne: false } },
+          sumaRedondeada({ deuda: monto })
+        );
+        if (resultado.matchedCount !== 1) {
+          await Banco.updateOne({ _id: banco._id }, sumaRedondeada({ total: monto }));
+          return res.status(404).json({ message: 'Jugador no encontrado o eliminado' });
+        }
+        deudaSumada = true;
       }
-      deudaSumada = true;
 
       const transaccion = await Transaccion.create({
         usuario: jugador._id,
         monto,
         tipo: 'retiro',
-        descripcion: desc
+        descripcion: desc,
+        prestamo: esPrestamo
       });
 
       return res.status(201).json({ transaccion, bancoTotal: bancoActualizado.total });

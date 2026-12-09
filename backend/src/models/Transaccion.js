@@ -18,6 +18,12 @@ const transaccionSchema = new mongoose.Schema({
   descripcion: {
     type: String,
     default: ''
+  },
+  // Solo en gastos (`retiro`): true = "Préstamo Smash" (el monto se suma a la deuda del jugador);
+  // false = gasto del grupo que no se devuelve. Ausente en datos antiguos ⇒ se trata como préstamo.
+  prestamo: {
+    type: Boolean,
+    default: undefined
   }
 }, {
   timestamps: true

@@ -12,8 +12,9 @@ import {
 /**
  * Ruleta decorativa 100 % offline para la pantalla de carga.
  *
- * Sorteo continuo: cada giro elimina a un jugador; cuando queda uno solo se muestra como
- * campeón y el ciclo vuelve a empezar con los cuatro. No usa red, acelerómetro ni botones.
+ * Solo gira cuando el usuario toca la pantalla (la pantalla de carga incrementa `toques`). Cada
+ * giro elimina a un jugador; cuando queda uno solo se muestra como campeón y el ciclo vuelve a
+ * empezar con los cuatro, esperando de nuevo un toque. No usa red ni acelerómetro.
  */
 
 const JUGADORES_CARGA = ['Fano', 'Chino', 'MikeyN', 'MikeyB'];
@@ -23,7 +24,6 @@ const BORDER = 5;
 const SVG_SIZE = SIZE - BORDER * 2;
 const RADIUS = SVG_SIZE / 2;
 
-const ESPERA_MS = 600;
 const GIRO_MS = 1900;
 const MARGEN_GIRO_MS = 100;
 const RESULTADO_MS = 1000;
@@ -32,7 +32,12 @@ const VUELTAS = 4;
 
 type Paso = 'espera' | 'girando' | 'resultado' | 'campeon';
 
-export default function RuletaCarga() {
+interface RuletaCargaProps {
+  /** Contador de toques en la pantalla: cada incremento lanza un giro si la ruleta está en espera. */
+  toques: number;
+}
+
+export default function RuletaCarga({ toques }: RuletaCargaProps) {
   const [jugadores, setJugadores] = useState<string[]>(JUGADORES_CARGA);
   const [eliminados, setEliminados] = useState<string[]>([]);
   const [paso, setPaso] = useState<Paso>('espera');
@@ -42,17 +47,23 @@ export default function RuletaCarga() {
   const rotacionActual = useRef(0);
   const pulso = useRef(new Animated.Value(1)).current;
   const jugadoresRef = useRef(jugadores);
+  const pasoRef = useRef<Paso>(paso);
+  const toquesVistos = useRef(toques);
 
   useEffect(() => {
     jugadoresRef.current = jugadores;
   }, [jugadores]);
 
-  // Espera breve entre giros
   useEffect(() => {
-    if (paso !== 'espera') return;
-    const timer = setTimeout(() => setPaso('girando'), ESPERA_MS);
-    return () => clearTimeout(timer);
+    pasoRef.current = paso;
   }, [paso]);
+
+  // Girar solo con un toque nuevo y solo si la ruleta está quieta (los toques durante el giro se ignoran)
+  useEffect(() => {
+    if (toques === toquesVistos.current) return;
+    toquesVistos.current = toques;
+    if (pasoRef.current === 'espera') setPaso('girando');
+  }, [toques]);
 
   // Giro. El avance al siguiente paso se programa con un temporizador (no con el callback de
   // fin de animación nativa, que en algunos dispositivos solo llega tras un toque en pantalla).
@@ -196,7 +207,11 @@ export default function RuletaCarga() {
           </View>
 
           <Animated.Text style={[styles.resultado, { transform: [{ scale: pulso }] }]}>
-            {paso === 'resultado' && resaltado ? `SALIÓ: ${resaltado}` : ' '}
+            {paso === 'resultado' && resaltado
+              ? `SALIÓ: ${resaltado}`
+              : paso === 'espera'
+                ? 'TOCA LA PANTALLA PARA GIRAR'
+                : ' '}
           </Animated.Text>
         </>
       )}
@@ -261,6 +276,7 @@ const styles = StyleSheet.create({
   resultado: {
     fontFamily: SmashFonts.mono,
     fontSize: 18,
+    textAlign: 'center',
     color: SmashColors.dojos,
     marginTop: SmashSpacing.xs,
     height: 22,

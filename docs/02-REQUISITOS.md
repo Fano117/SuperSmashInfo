@@ -59,6 +59,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RF-RIF-05 | Historial de rifas | Baja | ✅ |
 | RF-RIF-06 | Eliminar rifa | Baja | ✅ |
 | RF-RIF-07 | Reiniciar/limpiar | Baja | ✅ |
+| RF-RIF-08 | Intercambiar cosas entre jugadores | Baja | ✅ (local, 2026-12-08) |
 | RF-SIS-01 | Health check | Media | ✅ |
 | RF-SIS-02 | Despertar servidor | Media | ✅ |
 | RF-SIS-03 | Servir avatares | Media | ✅ |
@@ -92,7 +93,7 @@ Este documento complementa el SRS (`01-SRS.md`) con:
 | RN-03 | Semana en formato `AAAA-Snn` (lunes a domingo desde el primer lunes de enero). |
 | RN-04 | Apuesta (2, 3, 4 o más jugadores): todos apuestan `cantidad`; el elegido recibe `cantidad × (n − 1)` y cada uno de los demás pierde `cantidad` del mismo punto (ej. 4 × 0.5 → +1.5 y 3 × −0.5). Con `dojos` el elegido es el ganador; con `pendejos`, `mimidos`, `castitontos` o `chescos`, el perdedor. Solo con puntos existentes (nadie queda en negativo), sin duplicados y con suma de movimientos igual a 0. |
 | RN-05 | Pago de deuda: `banco += monto`, `deuda = max(0, deuda − monto)`. Si el abono supera la deuda, el excedente queda en el banco como **ahorro** (decidido 2026-12-05). |
-| RN-06 | Gasto: `banco -= monto` (si hay saldo), `deuda += monto`; se divide entre seleccionados. |
+| RN-06 | Gasto: `banco -= monto` (si hay saldo); `deuda += monto` **solo si `prestamo`** ("Préstamo Smash", por defecto en la API `true`); se divide entre seleccionados. |
 | RN-07 | Highscore solo sube si es mayor. |
 | RN-08 | Cosa rifada queda no disponible hasta reiniciar. |
 | RN-09 | Conteo por lote solo envía valores ≠ 0. |

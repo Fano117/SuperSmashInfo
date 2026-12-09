@@ -86,7 +86,7 @@ Arquitectura **cliente–servidor** en dos capas:
 2. Captura y guardado por lote del conteo semanal.
 3. Edición de registros históricos con auditoría (historial de modificaciones).
 4. Ranking global y exportación `.xlsx`.
-5. Gestión de banco: pagos (ahorro / abono a deuda) y gastos (que generan deuda).
+5. Gestión de banco: pagos (ahorro / abono a deuda) y gastos (que generan deuda solo si se marcan como "Préstamo Smash").
 6. Apuestas con transferencia de puntos al ganador (dojos) o al perdedor (resto de categorías), sin duplicar puntos.
 7. Minijuegos con highscores persistidos en servidor.
 8. Rifa del Dojo persistida en servidor + historial local.
@@ -265,9 +265,11 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   _Aceptación:_ `pagoDeuda=true`; `usuario.deuda = max(0, deuda − monto)`.
 
 - **RF-BAN-04 — Registrar gasto (retiro).**
-  Requiere usuario, monto > 0 y descripción. Descuenta del banco (si hay saldo) y **suma la deuda**
-  del jugador. Si varios jugadores, el monto se divide entre ellos en el cliente.
-  _Aceptación:_ `POST /api/banco/gasto`; saldo insuficiente → `400`.
+  Requiere usuario, monto > 0 y descripción. Descuenta del banco (si hay saldo). Solo si se marca el
+  checklist **"Préstamo Smash"** el monto se **suma a la deuda** del jugador; sin marcar es un gasto del
+  grupo que no se devuelve. Si varios jugadores, el monto se divide entre ellos en el cliente.
+  _Aceptación:_ `POST /api/banco/gasto` con `prestamo: true|false` (ausente = `true`, compatibilidad);
+  saldo insuficiente → `400`; el historial distingue "Préstamo Smash" de "Gasto (sin deuda)".
 
 - **RF-BAN-05 — Historial de transacciones.**
   Muestra las últimas 50 transacciones con datos del usuario.
@@ -361,7 +363,8 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   Envía los resultados al servidor. _Aceptación:_ `POST /api/dojo-rifa` con `{ nombre, resultados[] }`.
 
 - **RF-RIF-04 — Ver última rifa guardada.**
-  _Aceptación:_ `GET /api/dojo-rifa/ultima`.
+  _Aceptación:_ `GET /api/dojo-rifa/ultima`; la lista del modal se desplaza arriba/abajo aunque sea más
+  alta que la pantalla (el botón CERRAR queda fijo abajo).
 
 - **RF-RIF-05 — Historial de rifas.**
   _Aceptación:_ `GET /api/dojo-rifa` → últimas 10.
@@ -371,6 +374,14 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 
 - **RF-RIF-07 — Reiniciar / limpiar.**
   Reiniciar pone todas las cosas disponibles; limpiar borra resultados (local).
+
+- **RF-RIF-08 — Intercambiar cosas entre jugadores.**
+  En **Resultados**, el botón **🔄 CAMBIAR** (visible con ≥ 2 jugadores con cosas) abre un panel: se
+  elige el jugador que da y una de sus cosas, luego el otro jugador y una de las suyas; **GUARDAR**
+  intercambia ambas cosas en la lista de resultados (local, persistida en `AsyncStorage`). Las cosas
+  intercambiadas se marcan con 🔄 y se muestra un aviso en pantalla.
+  _Aceptación:_ tras guardar, cada cosa aparece con el otro jugador; al pulsar "Dojo terminado" se
+  envían los resultados ya intercambiados (con clave nueva, aunque la rifa previa ya se hubiera guardado).
 
 ### 3.8 Sistema y conectividad (RF-SIS)
 
@@ -397,10 +408,12 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   Mientras la app despierta el servidor muestra una ruleta decorativa que funciona sin red. Siempre
   usa los cuatro jugadores predeterminados (**Fano, Chino, MikeyN, MikeyB**, fijos en el código); cada
   giro elimina al elegido y, cuando queda uno, se corona como campeón y el ciclo se reinicia con los
-  cuatro. El avance entre pasos lo gobiernan temporizadores (no el aviso de fin de animación nativa),
-  de modo que no depende de tocar la pantalla.
-  _Aceptación:_ la ruleta gira sola, va descartando jugadores, muestra al campeón y vuelve a empezar
-  sin intervención del usuario y sin consumir la API.
+  cuatro. **Solo gira cuando el usuario toca la pantalla** (cualquier punto de la pantalla de carga;
+  los toques durante un giro se ignoran); mientras espera muestra "TOCA LA PANTALLA PARA GIRAR". Tras
+  cada toque, el resultado y la eliminación avanzan por temporizadores (no por el aviso de fin de
+  animación nativa).
+  _Aceptación:_ sin tocar, la ruleta queda quieta; cada toque produce un giro que descarta a un
+  jugador; al quedar uno muestra al campeón y vuelve a los cuatro esperando otro toque, sin consumir la API.
 
 ### 3.9 Autenticación de operaciones sensibles (RF-AUT)
 
@@ -456,8 +469,8 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
   Se valida saldo suficiente: nadie queda en negativo.
 - **RN-05 — Pago de deuda:** reduce la deuda del jugador (mínimo 0) y aumenta el banco por el monto
   completo; si el abono supera la deuda, el excedente cuenta como ahorro.
-- **RN-06 — Gasto:** reduce el banco (si hay saldo) y aumenta la deuda del jugador; con varios
-  jugadores el monto se divide a partes iguales.
+- **RN-06 — Gasto:** reduce el banco (si hay saldo); aumenta la deuda del jugador **solo si es
+  "Préstamo Smash"** (`prestamo: true`). Con varios jugadores el monto se divide a partes iguales.
 - **RN-07 — Highscore:** solo se actualiza si la nueva puntuación es estrictamente mayor.
 - **RN-08 — Rifa:** una cosa asignada deja de estar disponible hasta reiniciar la rifa.
 - **RN-09 — Conteo por lote:** solo se envían jugadores con algún valor ≠ 0.
@@ -487,7 +500,8 @@ _(Lista completa en `04 — Ingeniería Inversa`, §6.)_
 ### CU-03 — Registrar pago / gasto
 1. En **Banco**, selecciona jugador(es), monto y nota; opcional "pago de deuda".
 2. Confirma con contraseña.
-3. Para gasto: se valida saldo, se divide si hay varios jugadores, se descuenta y se suma deuda.
+3. Para gasto: se valida saldo, se divide si hay varios jugadores y se descuenta; si "Préstamo Smash"
+   está marcado, además se suma a la deuda de cada jugador.
 4. Se refresca banco, jugadores e historial.
 
 ### CU-04 — Resolver apuesta

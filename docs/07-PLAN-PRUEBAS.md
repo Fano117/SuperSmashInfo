@@ -80,14 +80,14 @@ Se comprueban con `comprobarInvariantes()` al final de cada prueba que escribe:
 
 ## 4. Escenarios ejecutados
 
-90 pruebas automáticas (30 conteo · 18 apuestas · 17 banco · 7 highscores · 6 rifa · 12 usuarios).
+92 pruebas automáticas (30 conteo · 18 apuestas · 19 banco · 7 highscores · 6 rifa · 12 usuarios).
 Las marcadas ×3 lanzan 10–20 peticiones simultáneas y se repiten tres veces.
 
 | Área | IDs |
 |---|---|
 | Conteo | T-CON-01…20 (incl. 07a/b, 12b, 14b, 16b, 17b) |
 | Apuestas | T-APU-01…16 (incl. 10a/b) + resolver/cancelar a la vez + jugador eliminado |
-| Banco | T-BAN-01…14 + abonos concurrentes + fallo inyectado en gasto |
+| Banco | T-BAN-01…17 (16–17: gasto con/sin "Préstamo Smash") + abonos concurrentes + fallo inyectado en gasto |
 | Highscores | T-HSC-01…07 |
 | Rifa | T-RIF-01…05 (incl. 02b) |
 | Usuarios | T-USU-01…12 |

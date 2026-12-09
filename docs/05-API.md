@@ -330,14 +330,17 @@ transacción). **500** → error interno; se compensan banco y deuda.
 Registra un gasto/retiro.
 **Body**
 ```json
-{ "usuarioId": "65f...", "monto": 50, "descripcion": "Pizza" }
+{ "usuarioId": "65f...", "monto": 50, "descripcion": "Pizza", "prestamo": false }
 ```
-**201** → `{ "transaccion": {..., "tipo":"retiro"}, "bancoTotal": 2550 }`.
+`prestamo` (opcional, booleano o `"true"`/`"false"`): `true` = **"Préstamo Smash"**, el monto se suma
+a la deuda del jugador; `false` = solo se descuenta del banco. Si se omite vale `true` (compatibilidad
+con versiones anteriores de la app). Otro valor → `400`.
+**201** → `{ "transaccion": {..., "tipo":"retiro", "prestamo": false}, "bancoTotal": 2550 }`.
 El descuento es **condicional** (`total >= monto` en el mismo update): dos gastos simultáneos no
 pueden dejar el banco en negativo. La transacción se crea al final; si un paso falla se compensan los
 anteriores (no quedan transacciones huérfanas ni banco descontado sin deuda).
-**400** → falta usuario / id inválido / monto inválido / falta descripción (o > 200) / saldo
-insuficiente. **404** → jugador inexistente o eliminado. **500** → error interno, sin cambios.
+**400** → falta usuario / id inválido / monto inválido / falta descripción (o > 200) / `prestamo`
+inválido / saldo insuficiente. **404** → jugador inexistente o eliminado. **500** → error interno, sin cambios.
 
 ### `GET /api/banco/historial`
 Últimas 50 transacciones (populate `usuario.nombre|avatar|fotoUrl`), `createdAt` desc.

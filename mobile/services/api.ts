@@ -345,11 +345,12 @@ export const registrarPago = (
 export const registrarGasto = (
   usuarioId: string,
   monto: number,
-  descripcion: string
+  descripcion: string,
+  prestamo: boolean
 ): Promise<{ transaccion: Transaccion; bancoTotal: number }> => {
   return fetchApi<{ transaccion: Transaccion; bancoTotal: number }>('/banco/gasto', {
     method: 'POST',
-    body: JSON.stringify({ usuarioId, monto, descripcion }),
+    body: JSON.stringify({ usuarioId, monto, descripcion, prestamo }),
   });
 };
 

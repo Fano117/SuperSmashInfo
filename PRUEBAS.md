@@ -43,6 +43,8 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | A-18 | Bundling tras las correcciones | `npx expo export --platform web` | ✅ OK |
 | A-19 | **Salud del proyecto Expo** | `npx expo-doctor` + `npx expo install --check` | ✅ 20/20; dependencias al día; `expo-av` ya no se enlaza (causa del fallo R8 en EAS) |
 | A-20 | Build release Android local | `npx expo prebuild` + `gradlew assembleRelease` | ⬜ no completada: límite de 260 caracteres de ruta de Windows en CMake/ninja. Se valida en EAS (PR-79) |
+| A-21 | **Suite backend tras "Préstamo Smash"** (2026-12-08) | `cd backend && npm test` | ✅ 92/92 (incluye T-BAN-16/17; invariante de deuda ignora retiros con `prestamo:false`) |
+| A-22 | Typecheck y lint tras ruleta táctil, intercambio y préstamo (2026-12-08) | `npx tsc --noEmit` + `npx eslint` sobre los archivos tocados | ✅ tsc sin errores; eslint: 66 errores previos en esos archivos antes y después (0 nuevos) |
 | A-15 | **Semana cliente vs. servidor** | Compilar `mobile/utils/semana.ts` con `tsc` y comparar `etiquetaSemana` contra `backend/src/services/semanaService.js` para 1.827 días (1 ene 2024 – 31 dic 2028) | ✅ 0 diferencias y 262 etiquetas distintas; `textoRangoSemana(2026-12-03)` → `30 nov – 6 dic` y `(2026-12-09)` → `7 dic – 13 dic` |
 
 > Desde 2026-12-05 hay pruebas de integración del backend (`backend/test/`, A-16). La interfaz
@@ -93,6 +95,9 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | PR-08 | **No sobrescribir al iniciar** | Con cosas guardadas, abrir Dojo y esperar la carga | La lista no se vacía en el primer render (bug corregido) | ⬜ |
 | PR-09 | **Girar y asignar** | Girar ruleta → elegir jugador | La cosa queda no disponible y aparece en resultados | ⬜ |
 | PR-10 | **Guardar rifa** | Pulsar "Dojo terminado" | `POST /api/dojo-rifa` 201 y "Ver última rifa" la muestra | ⬜ |
+| PR-83 | **Última rifa larga con scroll** | Guardar una rifa con ≥ 15 resultados → "Ver última rifa guardada" | La lista se desliza arriba/abajo hasta el último resultado; CERRAR siempre visible | ⬜ |
+| PR-84 | **Intercambiar cosas** | Con resultados de ≥ 2 jugadores → 🔄 CAMBIAR → elegir jugador 1 y una cosa → jugador 2 y una cosa → GUARDAR | Cada cosa pasa al otro jugador, aparece con 🔄 y se muestra el aviso; GUARDAR deshabilitado hasta elegir ambas cosas | ⬜ |
+| PR-85 | **Intercambio persiste y se envía** | Tras PR-84 cerrar y reabrir la app → "Dojo terminado" → "Ver última rifa" | El intercambio sigue en Resultados y la rifa guardada lo refleja | ⬜ |
 
 ### 2.3 Arcade y récords (prioridad alta — H-05)
 
@@ -118,9 +123,11 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 | PR-18 | **Pago de ahorro** | Banco → monto 100 → pago (sin deuda) | Banco +100 y transacción tipo `pago` | ⬜ |
 | PR-19 | **Pago de deuda** | Jugador con deuda 150 → abonar 100 | Deuda 50 y banco +100 | ⬜ |
 | PR-20 | **Deuda no negativa** | Abonar más que la deuda | Deuda queda en 0 (nunca negativa) | ⬜ |
-| PR-21 | **Gasto simple** | Gasto de 50 con saldo suficiente | Banco −50 y deuda del jugador +50 | ⬜ |
+| PR-21 | **Gasto simple** | Gasto de 50 con saldo suficiente y "Préstamo Smash" marcado | Banco −50 y deuda del jugador +50 | ⬜ |
 | PR-22 | **Gasto con saldo insuficiente** | Gasto mayor al total del banco | Error 400 y sin cambios | ⬜ |
-| PR-23 | **Gasto dividido** | Gasto con 2 jugadores seleccionados | El monto se divide entre ambos y cada deuda sube su parte | ⬜ |
+| PR-23 | **Gasto dividido** | Gasto con 2 jugadores seleccionados, "Préstamo Smash" marcado | El monto se divide entre ambos y cada deuda sube su parte | ⬜ |
+| PR-86 | **Gasto sin préstamo** | Gasto de 50 **sin** marcar "Préstamo Smash" | Banco −50, deuda sin cambios; historial "Gasto (sin deuda)" | ⬜ |
+| PR-87 | **Gasto con Préstamo Smash** | Marcar "Préstamo Smash" → gasto de 50 | Banco −50 y deuda +50; historial "Préstamo Smash"; el checklist se desmarca tras guardar | ⬜ |
 
 ### 2.6 Apuestas (prioridad media)
 
@@ -191,11 +198,11 @@ Estado de las pruebas del proyecto. Separado en **verificaciones automáticas ej
 
 | ID | Prueba | Pasos | Resultado esperado | Estado |
 |----|--------|-------|--------------------|--------|
-| PR-59 | **Ruleta en la carga** | Abrir la app con el servidor dormido | Aparece la ruleta con Fano, Chino, MikeyN y MikeyB (siempre esos cuatro) girando sola | ⬜ |
-| PR-60 | **Eliminación progresiva** | Observar 3 giros seguidos **sin tocar la pantalla** | Cada giro deja un nombre tachado; quedan 4 → 3 → 2 → 1 sin necesidad de pulsar | ⬜ |
-| PR-61 | **Campeón y reinicio** | Esperar a que quede uno | Muestra 🏆 con el nombre y a los 2 s vuelve a los cuatro jugadores | ⬜ |
+| PR-59 | **Ruleta en la carga** | Abrir la app con el servidor dormido y no tocar | Aparece la ruleta con Fano, Chino, MikeyN y MikeyB **quieta** y el texto "TOCA LA PANTALLA PARA GIRAR" | ⬜ |
+| PR-60 | **Giro por toque** | Tocar cualquier parte de la pantalla 3 veces (esperando a que termine cada giro) | Cada toque produce un giro que deja un nombre tachado (4 → 3 → 2 → 1); tocar durante un giro no lanza otro | ⬜ |
+| PR-61 | **Campeón y reinicio** | Llegar a un solo jugador | Muestra 🏆 con el nombre y a los 2 s vuelve a los cuatro, quieta hasta otro toque | ⬜ |
 | PR-62 | **Pantallas pequeñas** | Abrir en un teléfono de 5" | La ruleta, el progreso y el botón de reintento entran sin recortes | ⬜ |
-| PR-77 | **Avance automático (animaciones del sistema desactivadas)** | En un dispositivo con "Quitar animaciones" activo, abrir la app con el servidor dormido y no tocar | La ruleta sigue avanzando sola (giro → resultado → siguiente) | ⬜ |
+| PR-77 | **Avance tras el toque (animaciones del sistema desactivadas)** | En un dispositivo con "Quitar animaciones" activo, abrir la app con el servidor dormido y tocar una vez | Tras el toque el giro llega a resultado y eliminación sin más toques | ⬜ |
 | PR-78 | **Ruleta de minijuegos** | Apuestas → Ruleta (6 campos) → girar 5 veces | Cada ganador sale de la ruleta ("QUEDAN n DE 6 · YA SALIERON"); al quedar 1 se reinicia con los 6 | ✅ en dispositivo (6 campos, ciclo completo) |
 | PR-79 | **Build de APK en EAS (perfil `preview`)** | `npm run verificar-deps` → `eas build -p android --profile preview` y descargar el APK | La build termina en verde (ya sin el error R8 de `expo-av`), el APK instala y abre con la API de producción sin necesitar Metro | ⬜ |
 | T-UI-01 | Conteo: doble toque en Guardar | Tocar "Guardar" dos veces rápido | Un solo envío; sin 409 visible | ⬜ |

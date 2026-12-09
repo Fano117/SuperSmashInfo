@@ -67,6 +67,7 @@ erDiagram
         number monto
         string tipo "'pago' | 'pago_deuda' | 'retiro'"
         string descripcion "default ''"
+        boolean prestamo "solo retiro; ausente = préstamo"
         date createdAt
         date updatedAt
     }
@@ -238,9 +239,12 @@ registroSemanalSchema.index({ apuesta: 1 }, { sparse: true }); // movimientos de
 | `monto` | Number | ✅ | — | Positivo; el signo lo da el `tipo`. |
 | `tipo` | String | ✅ | — | `enum: ['pago','pago_deuda','retiro']` |
 | `descripcion` | String | — | `''` | |
+| `prestamo` | Boolean | — | — | Solo en `retiro` (desde 2026-12-08). `true` = "Préstamo Smash" (sumó deuda); `false` = gasto sin deuda. Ausente en datos antiguos ⇒ se trata como préstamo. |
 | `createdAt` / `updatedAt` | Date | auto | — | |
 
 **Índices:** no declarados (solo `_id`). El historial ordena por `createdAt` desc y limita a 50.
+**Coherencia:** `deuda` de un jugador = reproducción de sus `retiro` con `prestamo !== false` menos
+abonos (`pago_deuda`) con suelo 0; el banco sigue siendo Σ pagos − Σ retiros (todos).
 
 ### 2.5 `apuestas`
 
